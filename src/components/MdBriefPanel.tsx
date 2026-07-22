@@ -4,6 +4,7 @@ import Button from "./Button";
 import Select from "./Select";
 import { type Client, type ApprovalItem } from "../store/dataStore";
 import { toast } from "../utils/toast";
+import { useAuthStore } from "../store/authStore";
 
 interface MdBriefPanelProps {
   clients: Client[];
@@ -17,17 +18,16 @@ export default function MdBriefPanel({
   const [showDrawer, setShowDrawer] = useState(false);
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
 
-  // Timeframe states for the weekly brief
-  const [briefRange, setBriefRange] = useState<string>("2weeks-to-date");
+  // Timeframe states for the brief
+  const [briefRange, setBriefRange] = useState<string>("this-week");
   const [customStart, setCustomStart] = useState<string>("");
   const [customEnd, setCustomEnd] = useState<string>("");
 
   const rangeOptions = [
-    { value: "2weeks-to-date", label: "Last 2 Weeks Brief" },
-    { value: "this-week", label: "This Week Brief" },
-    { value: "last-30-days", label: "Last 30 Days Brief" },
-    { value: "all", label: "All Time Brief" },
-    { value: "custom", label: "Custom Brief Range" },
+    { value: "this-week", label: "This week" },
+    { value: "last-30-days", label: "Last 30 days" },
+    { value: "all", label: "All time" },
+    { value: "custom", label: "Custom range" },
   ];
 
   // Helper function to filter items by brief's local time range
@@ -45,8 +45,6 @@ export default function MdBriefPanel({
     if (briefRange === "this-week") {
       start = new Date("2026-07-20");
       end = new Date("2026-07-26");
-    } else if (briefRange === "2weeks-to-date") {
-      start.setDate(today.getDate() - 14);
     } else if (briefRange === "last-30-days") {
       start.setDate(today.getDate() - 30);
     } else if (briefRange === "custom") {
@@ -115,8 +113,6 @@ export default function MdBriefPanel({
     } else if (briefRange === "this-week") {
       start = new Date("2026-07-20");
       end = new Date("2026-07-26");
-    } else if (briefRange === "2weeks-to-date") {
-      start.setDate(today.getDate() - 14);
     } else if (briefRange === "last-30-days") {
       start.setDate(today.getDate() - 30);
     } else if (briefRange === "custom") {
@@ -215,7 +211,7 @@ OPERATIONAL HIGHLIGHTS:
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="bg-brand-teal/10 border border-brand-teal/20 text-brand-teal text-[9px] font-extrabold px-3.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
             <Sparkles className="w-3.5 h-3.5 text-brand-teal animate-pulse" />
-            <span>Weekly AI Morning Brief Engine</span>
+            <span>Morning Brief Engine</span>
           </div>
 
           <Select
@@ -228,10 +224,10 @@ OPERATIONAL HIGHLIGHTS:
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h2 className="font-serif text-2xl font-bold text-brand-teal tracking-wide">
-              Weekly AI Morning Brief
+              Morning Brief
             </h2>
             <p className="text-muted-gray text-xs font-semibold mt-1">
-              Generated weekly on-schedule • Period: {getDisplayRangeText()}
+              Generated on-schedule • Period: {getDisplayRangeText()}
             </p>
           </div>
         </div>
@@ -260,14 +256,21 @@ OPERATIONAL HIGHLIGHTS:
       )}
 
       {/* Greeting message */}
-      <p className="text-xs text-charcoal font-medium relative z-10">
-        Good morning, Executive Suite. Here is your synthesized Weekly AI
-        Morning Brief for{" "}
-        <span className="text-brand-teal font-bold">
-          {getDisplayRangeText()}
-        </span>
-        .
-      </p>
+      {(() => {
+        const { user } = useAuthStore();
+        const role = user?.role || "MD / CEO";
+        return (
+          <p className="text-xs text-charcoal font-medium relative z-10">
+            Good morning,{" "}
+            {role === "Administrator" ? "Administrator" : "Executive Suite"}.
+            Here is your synthesized Morning Brief for{" "}
+            <span className="text-brand-teal font-bold">
+              {getDisplayRangeText()}
+            </span>
+            .
+          </p>
+        );
+      })()}
 
       {/* Divider */}
       <div className="border-t border-brand-teal/15" />
@@ -331,73 +334,102 @@ OPERATIONAL HIGHLIGHTS:
               <X className="w-5 h-5" />
             </button>
 
-            <div className="space-y-6 flex-1 overflow-y-auto pr-1">
-              <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
-                <Sparkles className="w-5 h-5 text-brand-teal" />
-                <h3 className="font-serif text-lg font-bold text-brand-teal">
-                  Weekly AI Morning Brief Center
-                </h3>
-              </div>
+            {(() => {
+              const { user } = useAuthStore();
+              const role = user?.role || "MD / CEO";
+              const isAdmin = role === "Administrator";
+              return (
+                <div className="space-y-6 flex-1 overflow-y-auto pr-1 text-left">
+                  <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
+                    <Sparkles className="w-5 h-5 text-brand-teal" />
+                    <h3 className="font-serif text-lg font-bold text-brand-teal">
+                      Morning Brief Center
+                    </h3>
+                  </div>
 
-              {/* Brief Contents */}
-              <div className="space-y-6 text-xs text-charcoal leading-relaxed font-medium">
-                <div className="bg-brand-teal/5 p-4 rounded-xl border border-brand-teal/15 space-y-3">
-                  <h4 className="font-serif text-sm font-bold text-brand-teal uppercase tracking-wide">
-                    Executive Liquidity & Targets
-                  </h4>
-                  <p>
-                    Reconciled Capital Assets total:{" "}
-                    <span className="font-bold">
-                      {formatNaira(totalPortfolioValue)}
-                    </span>
-                    .
-                  </p>
-                  <p>
-                    Active Portfolio Vetting matches all structural parameters.
-                  </p>
-                </div>
+                  {/* Brief Contents */}
+                  <div className="space-y-6 text-xs text-charcoal leading-relaxed font-medium">
+                    {isAdmin ? (
+                      <div className="bg-brand-teal/5 p-4 rounded-xl border border-brand-teal/15 space-y-3">
+                        <h4 className="font-serif text-sm font-bold text-brand-teal uppercase tracking-wide">
+                          Active Portfolio Clients
+                        </h4>
+                        <p>
+                          Total Active Clients:{" "}
+                          <span className="font-bold">
+                            {briefClients.length}
+                          </span>
+                          .
+                        </p>
+                        <p>
+                          Active administrative registers and tracking details
+                          are fully synched.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="bg-brand-teal/5 p-4 rounded-xl border border-brand-teal/15 space-y-3">
+                          <h4 className="font-serif text-sm font-bold text-brand-teal uppercase tracking-wide">
+                            Executive Liquidity & Targets
+                          </h4>
+                          <p>
+                            Reconciled Capital Assets total:{" "}
+                            <span className="font-bold">
+                              {formatNaira(totalPortfolioValue)}
+                            </span>
+                            .
+                          </p>
+                          <p>
+                            Active Portfolio Vetting matches all structural
+                            parameters.
+                          </p>
+                        </div>
 
-                <div className="bg-status-missed/5 p-4 rounded-xl border border-status-missed/15 space-y-3">
-                  <h4 className="font-serif text-sm font-bold text-status-missed uppercase tracking-wide">
-                    Risk Concentration Matrix
-                  </h4>
-                  <p>
-                    Current Value at Risk:{" "}
-                    <span className="font-bold text-status-missed">
-                      {formatNaira(valueAtRisk)}
-                    </span>
-                    .
-                  </p>
-                  <p>{collectionsWarning}</p>
-                </div>
+                        <div className="bg-status-missed/5 p-4 rounded-xl border border-status-missed/15 space-y-3">
+                          <h4 className="font-serif text-sm font-bold text-status-missed uppercase tracking-wide">
+                            Risk Concentration Matrix
+                          </h4>
+                          <p>
+                            Current Value at Risk:{" "}
+                            <span className="font-bold text-status-missed">
+                              {formatNaira(valueAtRisk)}
+                            </span>
+                            .
+                          </p>
+                          <p>{collectionsWarning}</p>
+                        </div>
+                      </>
+                    )}
 
-                <div className="bg-brand-olive/5 p-4 rounded-xl border border-brand-olive/15 space-y-3">
-                  <h4 className="font-serif text-sm font-bold text-brand-olive uppercase tracking-wide">
-                    Pending Clearance Log
-                  </h4>
-                  <p>
-                    The system identifies{" "}
-                    <span className="font-bold">
-                      {pendingApprovalsCount} pending approvals
-                    </span>{" "}
-                    awaiting executive sign-off.
-                  </p>
-                  <p>{constructionWarning}</p>
-                </div>
+                    <div className="bg-brand-olive/5 p-4 rounded-xl border border-brand-olive/15 space-y-3">
+                      <h4 className="font-serif text-sm font-bold text-brand-olive uppercase tracking-wide">
+                        Pending Clearance Log
+                      </h4>
+                      <p>
+                        The system identifies{" "}
+                        <span className="font-bold">
+                          {pendingApprovalsCount} pending approvals
+                        </span>{" "}
+                        awaiting executive sign-off.
+                      </p>
+                      <p>{constructionWarning}</p>
+                    </div>
 
-                <div className="space-y-2">
-                  <span className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block">
-                    AI Context Summary Synthesis
-                  </span>
-                  <p className="text-muted-gray italic">
-                    "Weekly metrics suggest stable operational flow. Early
-                    verification on Emaar construction blocks is recommended to
-                    avoid logistics bottlenecks. Accounts Lead Ngozi Eze reports
-                    collections are on track."
-                  </p>
+                    <div className="space-y-2">
+                      <span className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block">
+                        AI Context Summary Synthesis
+                      </span>
+                      <p className="text-muted-gray italic">
+                        "Weekly metrics suggest stable operational flow. Early
+                        verification on Emaar construction blocks is recommended
+                        to avoid logistics bottlenecks. Accounts Lead Ngozi Eze
+                        reports collections are on track."
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             <div className="flex justify-end gap-3 pt-6 border-t border-border-warm mt-8">
               <Button

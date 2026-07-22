@@ -39,10 +39,12 @@ export default function Intake() {
   const role = user?.role || "MD / CEO";
   const { addClient, logActivity } = useDataStore();
 
+  const isAdmin = role === "Administrator";
   const isClientRelations = role === "Client Relations Officer";
-  const isReadOnly = isClientRelations;
-  const canUploadCSV =
-    role === "MD / CEO" || role === "Administrator" || role === "Sales Officer";
+  const isReadOnly = !isAdmin && !isClientRelations;
+  const canUploadCSV = isAdmin || isClientRelations;
+
+  const [idFile, setIdFile] = useState<File | null>(null);
 
   // Form State
   const [name, setName] = useState("");
@@ -98,9 +100,7 @@ export default function Intake() {
     e.preventDefault();
 
     if (isReadOnly) {
-      toast.error(
-        "Access Restricted: Client Relations has Read-Only intake access.",
-      );
+      toast.error("Access Restricted: Your role has Read-Only intake access.");
       return;
     }
 
@@ -142,14 +142,13 @@ export default function Intake() {
     setAddress("");
     setDob("");
     setIdNumber("");
+    setIdFile(null);
     setCampaignDetails("");
   };
 
   const handleApproveProspect = (prospect: Prospect) => {
     if (isReadOnly) {
-      toast.error(
-        "Authorization Denied: Client Relations cannot approve leads.",
-      );
+      toast.error("Authorization Denied: Your role cannot approve leads.");
       return;
     }
 
@@ -567,7 +566,7 @@ export default function Intake() {
             </div>
 
             {/* ID Verification Details */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-4 bg-neutral-50 border border-border-warm/60 rounded">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 p-4 bg-neutral-50 border border-border-warm/60 rounded">
               <div>
                 <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block mb-1">
                   Identity Document Type
@@ -602,6 +601,26 @@ export default function Intake() {
                   placeholder="ID Number"
                   className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal transition-all bg-white disabled:bg-neutral-50"
                 />
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block mb-1">
+                  Upload ID File (Image/PDF)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  disabled={isReadOnly}
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) setIdFile(e.target.files[0]);
+                  }}
+                  className="w-full text-xs text-charcoal cursor-pointer mt-1"
+                />
+                {idFile && (
+                  <p className="text-[9px] text-brand-olive font-semibold mt-1">
+                    Uploaded: {idFile.name}
+                  </p>
+                )}
               </div>
             </div>
 

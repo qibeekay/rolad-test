@@ -192,7 +192,13 @@ export default function Management() {
   });
 
   const pendingApprovals = filteredApprovals.filter(
-    (a) => a.status === "Pending",
+    (a) =>
+      a.status === "Pending" &&
+      (a.title.includes("Validation") ||
+        a.title.includes("Budget") ||
+        a.title.includes("Variance") ||
+        a.title.includes("Onboarding") ||
+        a.title.includes("Approval")),
   );
 
   // Filter clients with Late or Missed balances for the Risk Register
@@ -354,122 +360,8 @@ export default function Management() {
         <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
       </div>
 
-      {/* Restricted 3-part layout (Core Administrative Widgets) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Widget 1: View Active Subscriptions Layer */}
-        <div className="bg-white border border-border-warm rounded-lg shadow-sm p-6 space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-            <Layers className="w-5 h-5 text-brand-teal" />
-            <h2 className="font-serif text-base font-bold text-brand-teal">
-              View active subscriptions
-            </h2>
-          </div>
-          <p className="text-muted-gray text-[11px]">
-            Real-time verification indices of active capital subscriptions and
-            maturity stages.
-          </p>
-          <div className="space-y-3.5 max-h-[300px] overflow-y-auto pr-1">
-            {subscriptionClients.length === 0 ? (
-              <p className="text-xs text-muted-gray italic text-center py-4">
-                No active investment accounts found.
-              </p>
-            ) : (
-              subscriptionClients.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="p-3 border border-border-warm rounded bg-neutral-50/30 flex justify-between items-center text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-charcoal">{sub.name}</p>
-                    <p className="text-[10px] text-muted-gray mt-0.5">
-                      Code: {sub.code} • Paid: ${sub.paid.toLocaleString()}
-                    </p>
-                  </div>
-                  <span className="text-[9px] font-bold text-brand-olive bg-brand-olive/10 px-2 py-0.5 rounded tracking-wide">
-                    {sub.journeyStage}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Widget 2: Log Milestone Updates Interface */}
-        <div className="bg-white border border-border-warm rounded-lg shadow-sm p-6 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-              <Compass className="w-5 h-5 text-brand-teal" />
-              <h2 className="font-serif text-base font-bold text-brand-teal">
-                Log milestone updates
-              </h2>
-            </div>
-            <p className="text-muted-gray text-[11px]">
-              Direct override portal for structural milestones on active
-              development sites.
-            </p>
-
-            <form onSubmit={handleMilestoneUpdate} className="space-y-3">
-              <div>
-                <label className="text-[10px] font-bold text-muted-gray uppercase block mb-1">
-                  Select Project
-                </label>
-                <Select
-                  options={[
-                    { value: "", label: "Choose project..." },
-                    ...projects.map((p) => ({
-                      value: p.id,
-                      label: p.clientName,
-                    })),
-                  ]}
-                  value={selectedProjectId}
-                  onChange={setSelectedProjectId}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-muted-gray uppercase block mb-1">
-                  Target Milestone
-                </label>
-                <Select
-                  options={[
-                    { value: "architectural", label: "Architectural Layout" },
-                    { value: "structural", label: "Structural Integrity" },
-                    { value: "civil", label: "Civil & Foundation" },
-                  ]}
-                  value={targetMilestone}
-                  onChange={(val) => setTargetMilestone(val as any)}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-muted-gray uppercase block mb-1">
-                  Status Level
-                </label>
-                <Select
-                  options={[
-                    { value: "pending", label: "Pending" },
-                    { value: "in_progress", label: "In Progress" },
-                    { value: "completed", label: "Completed" },
-                  ]}
-                  value={newMilestoneStatus}
-                  onChange={(val) => setNewMilestoneStatus(val as any)}
-                  className="w-full"
-                />
-              </div>
-
-              <Button
-                variant="primary"
-                type="submit"
-                className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-[11px] py-1.5 shadow-sm rounded-lg"
-              >
-                Log Milestone Override
-              </Button>
-            </form>
-          </div>
-        </div>
-
+      {/* Restricted layout (Core Administrative Widgets - Request Management Action ONLY) */}
+      <div className="max-w-2xl mx-auto">
         {/* Widget 3: Request Management Action Portal */}
         <div className="bg-white border border-border-warm rounded-lg shadow-sm p-6 flex flex-col justify-between">
           <div className="space-y-4">

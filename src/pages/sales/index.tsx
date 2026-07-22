@@ -148,7 +148,7 @@ export default function SalesDashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white border border-border-warm border-l-[3px] border-l-brand-olive p-6 rounded-lg shadow-sm">
           <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
-            Total Payouts Released
+            Collected revenue
           </p>
           <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
             ${totalEarnings.toLocaleString()}
@@ -173,8 +173,8 @@ export default function SalesDashboard() {
         </div>
 
         <div className="bg-white border border-border-warm border-l-[3px] border-l-charcoal p-6 rounded-lg shadow-sm">
-          <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
-            Referred Client Base
+          <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase whitespace-nowrap">
+            Pipeline deals
           </p>
           <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
             {referredClientsCount} Clients
@@ -205,6 +205,7 @@ export default function SalesDashboard() {
                 <thead>
                   <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
                     <th className="px-6 py-3">Client Reference</th>
+                    <th className="px-6 py-3 text-brand-olive">Sales Agent</th>
                     <th className="px-6 py-3">Payout Amt</th>
                     <th className="px-6 py-3">Due Date</th>
                     <th className="px-6 py-3">Status</th>
@@ -222,50 +223,61 @@ export default function SalesDashboard() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCommissions.map((comm) => (
-                      <tr
-                        key={comm.id}
-                        className="hover:bg-neutral-50/30 transition-colors"
-                      >
-                        <td className="px-6 py-3.5">
-                          <span className="font-bold block">
-                            {comm.clientName}
-                          </span>
-                          <span className="text-[10px] text-muted-gray mt-0.5 block">
-                            {comm.details}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5 font-bold">
-                          ${comm.amount.toLocaleString()}
-                        </td>
-                        <td className="px-6 py-3.5 text-muted-gray font-mono text-[11px]">
-                          {comm.date}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <span
-                            className={`px-2 py-0.5 rounded font-bold text-[9px] ${
-                              comm.status === "Paid"
-                                ? "text-brand-olive bg-brand-olive/10"
-                                : comm.status === "Approved"
-                                  ? "text-brand-teal bg-brand-teal/10"
-                                  : "text-status-late bg-status-late/10"
-                            }`}
-                          >
-                            {comm.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          {comm.status === "Pending" && (
-                            <button
-                              onClick={() => handleRequestPayout(comm)}
-                              className="px-2.5 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer transition-colors"
+                    filteredCommissions.map((comm) => {
+                      const client = clients.find(
+                        (c) => c.id === comm.clientId,
+                      );
+                      const agentName = client?.closureAgent || "No Agent";
+                      return (
+                        <tr
+                          key={comm.id}
+                          className="hover:bg-neutral-50/30 transition-colors"
+                        >
+                          <td className="px-6 py-3.5">
+                            <span className="font-bold block">
+                              {comm.clientName}
+                            </span>
+                            <span className="text-[10px] text-muted-gray mt-0.5 block">
+                              {comm.details}
+                            </span>
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <span className="font-semibold text-brand-olive">
+                              {agentName}
+                            </span>
+                          </td>
+                          <td className="px-6 py-3.5 font-bold">
+                            ${comm.amount.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-3.5 text-muted-gray font-mono text-[11px]">
+                            {comm.date}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <span
+                              className={`px-2 py-0.5 rounded font-bold text-[9px] ${
+                                comm.status === "Paid"
+                                  ? "text-brand-olive bg-brand-olive/10"
+                                  : comm.status === "Approved"
+                                    ? "text-brand-teal bg-brand-teal/10"
+                                    : "text-status-late bg-status-late/10"
+                              }`}
                             >
-                              Release Payout
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                              {comm.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-3.5 text-right">
+                            {comm.status === "Pending" && (
+                              <button
+                                onClick={() => handleRequestPayout(comm)}
+                                className="px-2.5 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer transition-colors"
+                              >
+                                Release Payout
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -278,7 +290,7 @@ export default function SalesDashboard() {
           <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
             <PieChart className="w-5 h-5 text-brand-teal" />
             <h2 className="font-serif text-base font-bold text-brand-teal">
-              Revenue Origins Partition
+              Revenue Sources Partition
             </h2>
           </div>
           <p className="text-[11px] text-muted-gray leading-normal">
@@ -361,8 +373,8 @@ export default function SalesDashboard() {
                         Client: {c.name}
                       </span>
                       <span className="text-[9px] text-brand-teal font-bold mt-0.5">
-                        Agent / Source:{" "}
-                        {c.campaignDetails || "Direct Attribution"}
+                        Agent: {c.closureAgent || "No Agent"} • Source:{" "}
+                        {c.campaignDetails || "Direct"}
                       </span>
                     </div>
                     <ChevronRight className="w-3.5 h-3.5 text-muted-gray group-hover:translate-x-0.5 transition-transform" />

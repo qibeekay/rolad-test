@@ -478,12 +478,12 @@ export default function Accounts() {
           >
             {showRevenueSourceDashboard
               ? "Hide Sources"
-              : "View Revenue Origins"}
+              : "View Revenue Sources"}
           </Button>
         </div>
       )}
 
-      {/* Revenue Origin Dashboard sub-view */}
+      {/* Revenue Sources Dashboard sub-view */}
       {showRevenueSourceDashboard && (
         <div className="bg-brand-teal/5 border border-brand-teal/15 p-6 rounded-xl space-y-6 animate-scale-up">
           <div className="flex items-center gap-2 pb-2 border-b border-brand-teal/15">
@@ -577,7 +577,7 @@ export default function Accounts() {
       )}
 
       {/* Financial KPI stats rows */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <KpiCard
           title="Pipeline Dues"
           value={"$" + pipelineDues.toLocaleString()}
@@ -621,7 +621,9 @@ export default function Accounts() {
       {/* Main Ledger Table and Allocation Update Center split */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Side: Detailed transaction ledger */}
-        <div className="lg:col-span-2 bg-white border border-border-warm rounded-lg shadow-sm overflow-hidden">
+        <div
+          className={`${role === "Accounts Lead" ? "lg:col-span-3" : "lg:col-span-2"} bg-white border border-border-warm rounded-lg shadow-sm overflow-hidden`}
+        >
           <div className="px-6 py-4 border-b border-border-warm bg-neutral-50/50 flex justify-between items-center">
             <h2 className="font-serif text-lg font-bold text-brand-teal">
               Detailed Transaction Ledger
@@ -712,113 +714,59 @@ export default function Accounts() {
         </div>
 
         {/* Right Side: Allocation Update Center (renamed from Operation Status Center) */}
-        <div className="bg-white border border-border-warm rounded-lg p-6 shadow-sm flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-              <CheckCircle className="w-5 h-5 text-brand-teal" />
-              <h2 className="font-serif text-base font-bold text-brand-teal">
-                Allocation Update Center
-              </h2>
-            </div>
-            <p className="text-[11px] text-muted-gray leading-normal">
-              Verify client down payments and log land allocations details.
-            </p>
-
-            <form
-              onSubmit={handleAllocationUpdateSubmit}
-              className="space-y-3.5"
-            >
-              <div>
-                <label className="text-[9px] font-bold text-muted-gray uppercase block mb-1">
-                  Select Client
-                </label>
-                <Select
-                  disabled={role !== "Accounts Lead"}
-                  options={[
-                    { value: "", label: "Select client..." },
-                    ...clients.map((c) => ({
-                      value: c.id,
-                      label: `${c.name} (${c.code})`,
-                    })),
-                  ]}
-                  value={selectedAllocationClientId}
-                  onChange={(val) => {
-                    setSelectedAllocationClientId(val);
-                    const c = clients.find((client) => client.id === val);
-                    if (c) {
-                      setAllocEstateLabel(c.estateLabel || "");
-                      setAllocCoordinates(c.coordinates || "");
-                    }
-                  }}
-                  className="w-full"
-                />
+        {role !== "Accounts Lead" && (
+          <div className="bg-white border border-border-warm rounded-lg p-6 shadow-sm flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
+                <CheckCircle className="w-5 h-5 text-brand-teal" />
+                <h2 className="font-serif text-base font-bold text-brand-teal">
+                  Allocation Update Center
+                </h2>
               </div>
+              <p className="text-[11px] text-muted-gray leading-normal">
+                Active land allocations and payment verification statuses.
+              </p>
 
-              {selectedAllocationClientId && (
-                <>
-                  <div>
-                    <label className="text-[9px] font-bold text-muted-gray uppercase block mb-1">
-                      Allocated Estate Label
-                    </label>
-                    <input
-                      type="text"
-                      disabled={role !== "Accounts Lead"}
-                      value={allocEstateLabel}
-                      onChange={(e) => setAllocEstateLabel(e.target.value)}
-                      placeholder="e.g. Lekki Oceanfront Gate B"
-                      className="w-full px-2 py-1.5 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium disabled:bg-neutral-50 disabled:text-muted-gray"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[9px] font-bold text-muted-gray uppercase block mb-1">
-                      Plot Coordinates
-                    </label>
-                    <input
-                      type="text"
-                      disabled={role !== "Accounts Lead"}
-                      value={allocCoordinates}
-                      onChange={(e) => setAllocCoordinates(e.target.value)}
-                      placeholder="e.g. 6.4290° N, 3.4250° E"
-                      className="w-full px-2 py-1.5 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium disabled:bg-neutral-50 disabled:text-muted-gray"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-2 py-2">
-                    <input
-                      type="checkbox"
-                      disabled={role !== "Accounts Lead"}
-                      id="downPayVerify"
-                      checked={downPaymentVerified}
-                      onChange={(e) => setDownPaymentVerified(e.target.checked)}
-                      className="w-4 h-4 border-border-warm text-brand-teal focus:ring-brand-teal cursor-pointer disabled:cursor-not-allowed"
-                    />
-                    <label
-                      htmlFor="downPayVerify"
-                      className="text-xs text-charcoal font-semibold cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      Verify Client Down Payment Completed
-                    </label>
-                  </div>
-
-                  {role === "Accounts Lead" ? (
-                    <Button
-                      variant="primary"
-                      type="submit"
-                      className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2 shadow-sm rounded-lg"
-                    >
-                      Confirm Allocation Details
-                    </Button>
-                  ) : (
-                    <div className="text-[10px] text-muted-gray text-center italic bg-neutral-50 p-2.5 rounded border border-dashed border-border-warm font-semibold">
-                      Read-only Mode (CEO Oversight)
-                    </div>
-                  )}
-                </>
-              )}
-            </form>
+              <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1">
+                {clients.filter(
+                  (c) =>
+                    c.journeyStage === "Allocation" ||
+                    c.journeyStage === "Awaiting Allocation",
+                ).length === 0 ? (
+                  <p className="text-center italic text-muted-gray text-xs py-8">
+                    No active allocation records found.
+                  </p>
+                ) : (
+                  clients
+                    .filter(
+                      (c) =>
+                        c.journeyStage === "Allocation" ||
+                        c.journeyStage === "Awaiting Allocation",
+                    )
+                    .map((c) => (
+                      <div
+                        key={c.id}
+                        className="p-3 border border-border-warm rounded bg-neutral-50/40 space-y-1 text-xs"
+                      >
+                        <p className="font-bold text-charcoal">
+                          {c.name} ({c.code})
+                        </p>
+                        <p className="text-[10px] text-muted-gray mt-0.5">
+                          Estate: {c.estateLabel || "Not Allocated"}
+                        </p>
+                        <p className="text-[10px] text-muted-gray">
+                          Coordinates: {c.coordinates || "Not Plotted"}
+                        </p>
+                        <span className="inline-block mt-2 text-[9px] font-bold text-brand-teal bg-brand-teal/5 px-2 py-0.5 rounded">
+                          {c.journeyStage}
+                        </span>
+                      </div>
+                    ))
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* ======================================================== */}
@@ -1221,32 +1169,41 @@ export default function Accounts() {
                     No ROI payouts recorded in this time range.
                   </p>
                 ) : (
-                  filteredRois.map((roi) => (
-                    <div
-                      key={roi.id}
-                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2"
-                    >
-                      <div className="flex justify-between items-start">
-                        <p className="font-bold text-charcoal">
-                          {roi.clientName}
+                  filteredRois.map((roi) => {
+                    const client = clients.find((c) => c.id === roi.clientId);
+                    const agentName = client?.closureAgent || "No Agent";
+                    return (
+                      <div
+                        key={roi.id}
+                        className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2"
+                      >
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-bold text-charcoal">
+                              {roi.clientName}
+                            </p>
+                            <p className="text-[9px] text-brand-olive font-extrabold mt-0.5">
+                              Sales Agent: {agentName}
+                            </p>
+                          </div>
+                          <span className="text-[9px] font-extrabold px-2 py-0.5 rounded text-brand-olive bg-brand-olive/10">
+                            Disbursed
+                          </span>
+                        </div>
+                        <p className="text-muted-gray leading-normal font-medium">
+                          {roi.details}
                         </p>
-                        <span className="text-[9px] font-extrabold px-2 py-0.5 rounded text-brand-olive bg-brand-olive/10">
-                          Disbursed
-                        </span>
+                        <div className="flex justify-between items-center pt-2 border-t border-border-warm/50 text-[10px] font-bold">
+                          <span className="text-charcoal">
+                            Disbursement Amount: ${roi.amount.toLocaleString()}
+                          </span>
+                          <span className="text-muted-gray font-mono">
+                            {roi.date}
+                          </span>
+                        </div>
                       </div>
-                      <p className="text-muted-gray leading-normal font-medium">
-                        {roi.details}
-                      </p>
-                      <div className="flex justify-between items-center pt-2 border-t border-border-warm/50 text-[10px] font-bold">
-                        <span className="text-charcoal">
-                          Disbursement Amount: ${roi.amount.toLocaleString()}
-                        </span>
-                        <span className="text-muted-gray font-mono">
-                          {roi.date}
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>

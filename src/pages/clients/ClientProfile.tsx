@@ -111,7 +111,7 @@ export default function ClientProfile() {
   const isFullFinance = isCEO || isAdmin || isAccountsLead;
 
   // Doc uploads access
-  const canUploadDocs = isClientRelations || isSales || isAdmin || isCEO;
+  const canUploadDocs = isClientRelations || isAdmin || isCEO || isAccountsLead;
 
   // Stages channels
   const landStages = [
@@ -336,6 +336,8 @@ export default function ClientProfile() {
               <span>Phone: {client.phone}</span>
               <span>•</span>
               <span>Email: {client.email}</span>
+              <span>•</span>
+              <span>Sales Agent: {client.closureAgent || "None"}</span>
             </div>
           </div>
 
@@ -596,13 +598,15 @@ export default function ClientProfile() {
             <span>Phone: {client.phone}</span>
             <span>•</span>
             <span>Email: {client.email}</span>
+            <span>•</span>
+            <span>Sales Agent: {client.closureAgent || "None"}</span>
           </div>
         </div>
 
         {/* Campaign details & Marketing Controls */}
         <div className="p-4 bg-neutral-50 rounded border border-border-warm/60 min-w-50 space-y-1">
           <span className="text-[8px] uppercase font-bold text-muted-gray tracking-wider block">
-            Marketing campaign details
+            Marketing campaign
           </span>
           {isEditingCampaign ? (
             <div className="flex gap-2 items-center mt-1">
@@ -624,12 +628,12 @@ export default function ClientProfile() {
               <span className="text-xs text-charcoal font-semibold">
                 {client.campaignDetails || "Direct Onboarding"}
               </span>
-              {isMarketing && (
+              {(isMarketing || isClientRelations || isAdmin) && (
                 <button
                   onClick={() => setIsEditingCampaign(true)}
                   className="text-[9px] text-brand-teal hover:underline font-bold"
                 >
-                  Edit
+                  Attribute Campaign
                 </button>
               )}
             </div>
@@ -862,7 +866,7 @@ export default function ClientProfile() {
               <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
                 <Compass className="w-4.5 h-4.5 text-brand-teal" />
                 <h2 className="font-serif text-base font-bold text-brand-teal">
-                  Decoupled Properties
+                  Subscribed Properties
                 </h2>
               </div>
               <p className="text-[11px] text-muted-gray">

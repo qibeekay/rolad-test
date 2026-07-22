@@ -140,10 +140,8 @@ const Sidebar = ({ isMobile }: SidebarProps) => {
         {/* Bottom Section */}
         <div className="px-4 pb-6 shrink-0 flex flex-col">
           {/* Add New Client Button (formerly New Request) */}
-          {(user?.role === "MD / CEO" ||
-            user?.role === "Administrator" ||
-            user?.role === "Client Relations Officer" ||
-            user?.role === "Sales Officer") && (
+          {(user?.role === "Administrator" ||
+            user?.role === "Client Relations Officer") && (
             <Button
               variant="primary"
               className="w-full bg-brand-olive border-brand-olive hover:bg-brand-olive/90 active:bg-brand-olive/95 mb-4 shadow-sm"

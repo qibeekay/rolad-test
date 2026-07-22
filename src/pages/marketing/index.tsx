@@ -50,6 +50,57 @@ export default function MarketingDashboard() {
   const [agentInput, setAgentInput] = useState("");
   const [showLeadGenDrawer, setShowLeadGenDrawer] = useState(false);
 
+  // Manual campaign form states
+  const [showAddCampaignModal, setShowAddCampaignModal] = useState(false);
+  const [newCampName, setNewCampName] = useState("");
+  const [newCampObjective, setNewCampObjective] = useState("");
+  const [newCampChannel, setNewCampChannel] = useState("Social Media");
+  const [newCampStart, setNewCampStart] = useState("");
+  const [newCampEnd, setNewCampEnd] = useState("");
+  const [newCampSpend, setNewCampSpend] = useState("");
+  const [newCampLeads, setNewCampLeads] = useState("");
+  const [newCampStatus, setNewCampStatus] = useState<
+    "Active" | "Completed" | "Planned"
+  >("Active");
+
+  const handleCreateCampaignSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const spendVal = parseFloat(newCampSpend) || 0;
+    const leadsVal = parseInt(newCampLeads) || 0;
+    const costPerLead =
+      leadsVal > 0 ? (spendVal / leadsVal).toFixed(2) : "0.00";
+
+    const newCampaign: CampaignItem = {
+      id: `camp-${Date.now()}`,
+      name: newCampName,
+      channel: `${newCampChannel} (${newCampObjective})`,
+      spend: spendVal,
+      leads: leadsVal,
+      startDate: newCampStart,
+      status: newCampStatus,
+    };
+
+    setCampaigns([newCampaign, ...campaigns]);
+    toast.success(
+      `Campaign "${newCampName}" added manually. Cost per lead: $${costPerLead}`,
+    );
+    logActivity(
+      `Manually added campaign details for "${newCampName}"`,
+      user?.name || role,
+    );
+
+    // Reset Form
+    setNewCampName("");
+    setNewCampObjective("");
+    setNewCampChannel("Social Media");
+    setNewCampStart("");
+    setNewCampEnd("");
+    setNewCampSpend("");
+    setNewCampLeads("");
+    setNewCampStatus("Active");
+    setShowAddCampaignModal(false);
+  };
+
   // Mock static campaigns details
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([
     {
@@ -251,14 +302,16 @@ export default function MarketingDashboard() {
                   <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
                     <th className="px-6 py-3">Customer Profile</th>
                     <th className="px-6 py-3">Product Type</th>
-                    <th className="px-6 py-3">Reconciliation Code</th>
+                    <th className="px-6 py-3">Onboarding Date & Code</th>
                     <th className="px-6 py-3 font-bold text-brand-teal">
                       Attribution Source
                     </th>
                     <th className="px-6 py-3 font-bold text-brand-olive">
-                      Closing Agent
+                      Sales agents stage
                     </th>
-                    <th className="px-6 py-3 text-right">Actions</th>
+                    {role !== "MD / CEO" && (
+                      <th className="px-6 py-3 text-right">Actions</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-warm text-xs text-charcoal">
@@ -269,12 +322,18 @@ export default function MarketingDashboard() {
                         key={client.id}
                         className="hover:bg-neutral-50/30 transition-colors"
                       >
-                        <td className="px-6 py-3.5 font-bold">{client.name}</td>
+                        <td
+                          className="px-6 py-3.5 font-bold cursor-pointer text-charcoal hover:text-brand-teal hover:underline transition-colors"
+                          onClick={() => navigate(`/clients/${client.id}`)}
+                        >
+                          {client.name}
+                        </td>
                         <td className="px-6 py-3.5 text-muted-gray">
                           {client.productType}
                         </td>
                         <td className="px-6 py-3.5 font-mono text-[11px] text-muted-gray">
-                          {client.code}
+                          {client.code} •{" "}
+                          {client.ledger?.[0]?.dueDate || "2026-07-21"}
                         </td>
                         <td className="px-6 py-3.5">
                           {isEditing ? (
@@ -305,24 +364,26 @@ export default function MarketingDashboard() {
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-3.5 text-right">
-                          {isEditing ? (
-                            <button
-                              onClick={() => handleSaveCampaign(client.id)}
-                              className="px-3 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer"
-                            >
-                              Save Source
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleEditCampaignClick(client)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 rounded text-charcoal font-bold text-[10px] cursor-pointer"
-                            >
-                              <Edit2 className="w-3 h-3 text-charcoal" />
-                              <span>Attribute</span>
-                            </button>
-                          )}
-                        </td>
+                        {role !== "MD / CEO" && (
+                          <td className="px-6 py-3.5 text-right">
+                            {isEditing ? (
+                              <button
+                                onClick={() => handleSaveCampaign(client.id)}
+                                className="px-3 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer"
+                              >
+                                Save Source
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleEditCampaignClick(client)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 rounded text-charcoal font-bold text-[10px] cursor-pointer"
+                              >
+                                <Edit2 className="w-3 h-3 text-charcoal" />
+                                <span>Attribute</span>
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -363,11 +424,22 @@ export default function MarketingDashboard() {
 
           {/* Campaign History Timeline */}
           <div className="bg-white border border-border-warm rounded-lg p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-              <History className="w-4.5 h-4.5 text-brand-teal" />
-              <h2 className="font-serif text-base font-bold text-brand-teal">
-                Campaign History Timeline
-              </h2>
+            <div className="flex justify-between items-center pb-2 border-b border-border-warm/60">
+              <div className="flex items-center gap-2">
+                <History className="w-4.5 h-4.5 text-brand-teal" />
+                <h2 className="font-serif text-base font-bold text-brand-teal">
+                  Campaign History Timeline
+                </h2>
+              </div>
+              {role !== "MD / CEO" && (
+                <Button
+                  variant="primary"
+                  onClick={() => setShowAddCampaignModal(true)}
+                  className="bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-[10px] py-1 px-2.5 rounded shadow-sm"
+                >
+                  Add Campaign Details
+                </Button>
+              )}
             </div>
             <div className="space-y-4 max-h-[250px] overflow-y-auto pr-1">
               {filteredCampaigns.map((camp) => (
@@ -391,8 +463,16 @@ export default function MarketingDashboard() {
                     Channel: {camp.channel}
                   </p>
                   <div className="flex justify-between items-center pt-1 border-t border-border-warm/50 mt-1 text-[9px] font-bold text-muted-gray">
-                    <span>Spend: ${camp.spend}</span>
-                    <span>Date: {camp.startDate}</span>
+                    <span>
+                      Spend: ${camp.spend.toLocaleString()} • Leads:{" "}
+                      {camp.leads}
+                    </span>
+                    <span>
+                      Cost/Lead: $
+                      {(camp.leads > 0 ? camp.spend / camp.leads : 0).toFixed(
+                        2,
+                      )}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -434,7 +514,11 @@ export default function MarketingDashboard() {
                   filteredClients.map((c) => (
                     <div
                       key={c.id}
-                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2.5"
+                      onClick={() => {
+                        setShowLeadGenDrawer(false);
+                        navigate(`/clients/${c.id}`);
+                      }}
+                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2.5 cursor-pointer hover:border-brand-teal/40 transition-colors group"
                     >
                       <div className="flex justify-between items-start">
                         <p className="font-bold text-charcoal text-sm">
@@ -455,7 +539,7 @@ export default function MarketingDashboard() {
                         </div>
                         <div>
                           <p className="uppercase text-[8px] tracking-wider mb-0.5 text-muted-gray/80">
-                            Closing Sales Agent
+                            Sales agents stage
                           </p>
                           <p className="text-brand-olive font-extrabold">
                             {c.closureAgent || "No Closure Agent"}
@@ -479,6 +563,157 @@ export default function MarketingDashboard() {
             >
               Close View
             </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Ingest Campaign Modal Overlay */}
+      {showAddCampaignModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4 text-left">
+          <div className="bg-white border border-border-warm rounded-2xl p-6 max-w-md w-full shadow-2xl relative text-xs font-semibold">
+            <button
+              onClick={() => setShowAddCampaignModal(false)}
+              className="absolute top-4 right-4 text-muted-gray hover:text-charcoal cursor-pointer p-1 rounded-full hover:bg-neutral-100"
+            >
+              ✕
+            </button>
+            <div className="flex items-center gap-1.5 pb-2 border-b border-border-warm mb-4">
+              <Megaphone className="w-4.5 h-4.5 text-brand-teal" />
+              <h3 className="font-serif text-sm font-bold text-brand-teal uppercase tracking-wide">
+                Add Campaign Details
+              </h3>
+            </div>
+
+            <form onSubmit={handleCreateCampaignSubmit} className="space-y-4">
+              <div>
+                <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                  Campaign Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newCampName}
+                  onChange={(e) => setNewCampName(e.target.value)}
+                  placeholder="e.g. Easter Sales Drive"
+                  className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Channel / Type
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newCampChannel}
+                    onChange={(e) => setNewCampChannel(e.target.value)}
+                    placeholder="e.g. PPC, Social Media"
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Objective
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newCampObjective}
+                    onChange={(e) => setNewCampObjective(e.target.value)}
+                    placeholder="e.g. Lead Gen, Brand Awareness"
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={newCampStart}
+                    onChange={(e) => setNewCampStart(e.target.value)}
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={newCampStatus}
+                    onChange={(e) => setNewCampStatus(e.target.value as any)}
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Planned">Planned</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Amount Spent ($)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    value={newCampSpend}
+                    onChange={(e) => setNewCampSpend(e.target.value)}
+                    placeholder="e.g. 5000"
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Leads Generated
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    value={newCampLeads}
+                    onChange={(e) => setNewCampLeads(e.target.value)}
+                    placeholder="e.g. 150"
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                  />
+                </div>
+              </div>
+
+              {parseInt(newCampLeads) > 0 && parseFloat(newCampSpend) >= 0 && (
+                <div className="p-3 bg-neutral-50 rounded border border-border-warm text-center font-bold text-brand-teal text-[10px]">
+                  Estimated Cost Per Lead: $
+                  {(parseFloat(newCampSpend) / parseInt(newCampLeads)).toFixed(
+                    2,
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-border-warm">
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setShowAddCampaignModal(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  type="submit"
+                  className="bg-brand-teal text-white hover:bg-brand-teal/95 font-bold"
+                >
+                  Save Campaign
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}

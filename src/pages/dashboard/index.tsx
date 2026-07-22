@@ -368,27 +368,7 @@ export default function Dashboard() {
         <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
       </div>
 
-      {/* Administrator Clerical Workspace Link */}
-      {isAdmin && (
-        <div className="bg-white border border-brand-teal/20 p-5 rounded-lg shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 animate-scale-up">
-          <div>
-            <h3 className="font-serif font-bold text-brand-teal text-base">
-              Clerical Workspace
-            </h3>
-            <p className="text-muted-gray text-xs mt-1">
-              Package and submit upcoming operational items for MD validation in
-              the Management console.
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            onClick={() => navigate("/management")}
-            className="bg-brand-teal hover:bg-brand-teal/95 font-bold text-xs"
-          >
-            Go to Management
-          </Button>
-        </div>
-      )}
+      {/* Administrator Clerical Workspace Link is completely removed as requested */}
 
       {/* KPI Cards Row (Filtered Dynamically by Role) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -678,10 +658,22 @@ export default function Dashboard() {
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"
                           >
-                            <td className="py-3 font-semibold text-brand-teal">
+                            <td
+                              className="py-3 font-semibold text-brand-teal cursor-pointer hover:text-brand-teal/80 hover:underline transition-colors"
+                              onClick={() => {
+                                setActiveModal(null);
+                                navigate(`/clients/${c.id}`);
+                              }}
+                            >
                               {c.code}
                             </td>
-                            <td className="py-3 font-medium text-charcoal">
+                            <td
+                              className="py-3 font-medium text-charcoal cursor-pointer hover:text-brand-teal/80 hover:underline transition-colors"
+                              onClick={() => {
+                                setActiveModal(null);
+                                navigate(`/clients/${c.id}`);
+                              }}
+                            >
                               {c.name}
                             </td>
                             <td className="py-3 text-status-missed font-medium">
@@ -735,7 +727,13 @@ export default function Dashboard() {
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"
                           >
-                            <td className="py-3 font-medium text-charcoal">
+                            <td
+                              className="py-3 font-medium text-charcoal cursor-pointer hover:text-brand-teal/80 hover:underline transition-colors"
+                              onClick={() => {
+                                setActiveModal(null);
+                                navigate(`/clients/${c.id}`);
+                              }}
+                            >
                               {c.name}
                             </td>
                             <td className="py-3">
@@ -813,7 +811,13 @@ export default function Dashboard() {
                               key={c.id}
                               className="border-b border-border-warm/50 hover:bg-neutral-50/50"
                             >
-                              <td className="py-3 font-medium text-charcoal">
+                              <td
+                                className="py-3 font-medium text-charcoal cursor-pointer hover:text-brand-teal/80 hover:underline transition-colors"
+                                onClick={() => {
+                                  setActiveModal(null);
+                                  navigate(`/clients/${c.id}`);
+                                }}
+                              >
                                 {c.name}
                               </td>
                               <td className="py-3">
@@ -926,7 +930,13 @@ export default function Dashboard() {
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"
                           >
-                            <td className="py-3 font-medium text-charcoal">
+                            <td
+                              className="py-3 font-medium text-charcoal cursor-pointer hover:text-brand-teal/80 hover:underline transition-colors"
+                              onClick={() => {
+                                setActiveModal(null);
+                                navigate(`/clients/${c.id}`);
+                              }}
+                            >
                               {c.name}
                             </td>
                             <td className="py-3 font-medium text-brand-olive">

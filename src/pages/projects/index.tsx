@@ -299,15 +299,11 @@ export default function Projects() {
                         View Subscribed Clients
                       </Button>
 
-                      {isFullAccess && (
+                      {role === "Project Manager" && (
                         <Button
                           variant="primary"
                           onClick={() => {
-                            setEditingMilestone(
-                              role === "Administrator"
-                                ? "civil"
-                                : "architectural",
-                            );
+                            setEditingMilestone("architectural");
                             setMilestoneStatus("pending");
                             setShowLandUpdateModal(true);
                           }}
@@ -317,31 +313,33 @@ export default function Projects() {
                         </Button>
                       )}
 
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setReqType(
-                            role === "Administrator"
-                              ? "Vehicle Fuel Request"
-                              : "Payment Confirmation Request",
-                          );
-                          const currentProj = projects.find(
-                            (p) => p.id === selectedProject,
-                          );
-                          const activeSubscribers = clients.filter((c) =>
-                            c.lands?.some(
-                              (l) => l.name === currentProj?.landName,
-                            ),
-                          );
-                          setTargetClientCode(
-                            activeSubscribers[0]?.code || "GENERAL",
-                          );
-                          setShowActionRequestModal(true);
-                        }}
-                        className="bg-neutral-100 hover:bg-neutral-200 border-none font-bold text-xs py-2 px-3 rounded-lg flex items-center gap-1.5 text-charcoal"
-                      >
-                        Pending Management Actions
-                      </Button>
+                      {role !== "MD / CEO" && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setReqType(
+                              role === "Administrator"
+                                ? "Vehicle Fuel Request"
+                                : "Payment Confirmation Request",
+                            );
+                            const currentProj = projects.find(
+                              (p) => p.id === selectedProject,
+                            );
+                            const activeSubscribers = clients.filter((c) =>
+                              c.lands?.some(
+                                (l) => l.name === currentProj?.landName,
+                              ),
+                            );
+                            setTargetClientCode(
+                              activeSubscribers[0]?.code || "GENERAL",
+                            );
+                            setShowActionRequestModal(true);
+                          }}
+                          className="bg-neutral-100 hover:bg-neutral-200 border-none font-bold text-xs py-2 px-3 rounded-lg flex items-center gap-1.5 text-charcoal"
+                        >
+                          Request Management Action
+                        </Button>
+                      )}
                     </div>
                   </div>
                 );
@@ -354,7 +352,7 @@ export default function Projects() {
             )}
           </div>
 
-          {selectedProject && isFullAccess && (
+          {selectedProject && role === "Project Manager" && (
             <div className="pt-6 border-t border-border-warm/60 text-right mt-6">
               <span className="text-[10px] font-bold text-brand-olive bg-brand-olive/10 px-2 py-1 rounded">
                 OPERATIONAL WRITE PERMIT GRANTED
@@ -623,20 +621,27 @@ export default function Projects() {
                                   label: "MD Validation Check (MD)",
                                 },
                               ]
-                            : [
-                                {
-                                  value: "Payment Confirmation Request",
-                                  label: "Payment Confirmation (Accounts)",
-                                },
-                                {
-                                  value: "Logistics Request",
-                                  label: "Logistics & Fuel Request (Admin)",
-                                },
-                                {
-                                  value: "Operations Approval Request",
-                                  label: "Operations Approval (MD)",
-                                },
-                              ]
+                            : role === "Accounts Lead"
+                              ? [
+                                  {
+                                    value: "Payment Confirmation Request",
+                                    label: "Payment Confirmation (Accounts)",
+                                  },
+                                ]
+                              : [
+                                  {
+                                    value: "Payment Confirmation Request",
+                                    label: "Payment Confirmation (Accounts)",
+                                  },
+                                  {
+                                    value: "Logistics Request",
+                                    label: "Logistics & Fuel Request (Admin)",
+                                  },
+                                  {
+                                    value: "Operations Approval Request",
+                                    label: "Operations Approval (MD)",
+                                  },
+                                ]
                         }
                         value={reqType}
                         onChange={setReqType}

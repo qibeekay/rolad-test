@@ -23,7 +23,7 @@ export default function Clients() {
   // Role permissions checks
   const isMarketing = role === "Marketing Officer";
   const canAddClient =
-    role === "MD / CEO" || role === "Administrator" || role === "Sales Officer";
+    role === "Administrator" || role === "Client Relations Officer";
 
   // Filter States
   const [searchTerm, setSearchTerm] = useState("");

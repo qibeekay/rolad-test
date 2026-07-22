@@ -68,7 +68,7 @@ const ROUTE_ROLE_LIMITS: Record<string, string[]> = {
     "Sales Officer",
     "Marketing Officer",
   ],
-  "/sales": ["MD / CEO", "Administrator", "Accounts Lead", "Sales Officer"],
+  "/sales": ["MD / CEO", "Accounts Lead", "Sales Officer"],
   "/marketing": ["MD / CEO", "Marketing Officer"], // Administrator completely cut from Marketing
 };
 
