@@ -1,0 +1,378 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuthStore } from "../../store/authStore";
+import { useDataStore, type CommissionItem } from "../../store/dataStore";
+import Button from "../../components/Button";
+import TimeRangePicker from "../../components/TimeRangePicker";
+import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
+import { toast } from "../../utils/toast";
+import {
+  TrendingUp,
+  DollarSign,
+  Users,
+  Award,
+  ArrowRight,
+  ClipboardList,
+  Sparkles,
+  PieChart,
+  ChevronRight,
+  Lock,
+} from "lucide-react";
+
+export default function SalesDashboard() {
+  const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const role = user?.role || "MD / CEO";
+
+  const { clients, commissions, actionCommission, logActivity } =
+    useDataStore();
+
+  const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
+    range: "all",
+  });
+  const [selectedSource, setSelectedSource] = useState<
+    "Internal" | "External" | null
+  >(null);
+
+  // Date Filter helper
+  const filterByTime = (itemDateStr?: string) => {
+    if (timeRange.range === "all" || !itemDateStr) return true;
+    const datePart = itemDateStr.split(" ")[0];
+    const itemDate = new Date(datePart);
+    if (isNaN(itemDate.getTime())) return true;
+
+    if (timeRange.range === "this-week") {
+      const start = new Date("2026-07-20");
+      const end = new Date("2026-07-26");
+      return itemDate >= start && itemDate <= end;
+    }
+    if (timeRange.range === "last-year") {
+      return itemDate.getFullYear() === 2025;
+    }
+    if (timeRange.range === "custom" && timeRange.start && timeRange.end) {
+      const start = new Date(timeRange.start);
+      const end = new Date(timeRange.end);
+      return itemDate >= start && itemDate <= end;
+    }
+    return true;
+  };
+
+  // Filter commissions & clients
+  const filteredCommissions = commissions.filter((c) => filterByTime(c.date));
+  const filteredClients = clients.filter((c) => {
+    if (timeRange.range === "all") return true;
+    return (
+      c.ledger.some((l) => filterByTime(l.dueDate)) ||
+      c.documents.some((d) => filterByTime(d.timestamp))
+    );
+  });
+
+  // Calculate earnings analytics
+  const totalEarnings = filteredCommissions
+    .filter((c) => c.status === "Paid")
+    .reduce((sum, c) => sum + c.amount, 0);
+
+  const pendingCommissions = filteredCommissions
+    .filter((c) => c.status === "Pending" || c.status === "Approved")
+    .reduce((sum, c) => sum + c.amount, 0);
+
+  const referredClientsCount = filteredClients.length;
+
+  const handleRequestPayout = (comm: CommissionItem) => {
+    actionCommission(comm.id, "Approved");
+    toast.success(
+      `Payout release request logged for $${comm.amount.toLocaleString()}!`,
+    );
+    logActivity(
+      `Sales requested payout release for commission of $${comm.amount.toLocaleString()} (Client: ${comm.clientName})`,
+      user?.name || role,
+    );
+  };
+
+  // Split Revenue Source: Campaign mapping details (Internal vs External origin)
+  const getRevenueOrigin = (details?: string) => {
+    if (!details) return "External";
+    const intKeywords = [
+      "summer",
+      "instagram",
+      "google",
+      "facebook",
+      "search",
+      "promo",
+      "direct",
+    ];
+    const isInternal = intKeywords.some((kw) =>
+      details.toLowerCase().includes(kw),
+    );
+    return isInternal ? "Internal" : "External";
+  };
+
+  const internalClients = filteredClients.filter(
+    (c) => getRevenueOrigin(c.campaignDetails) === "Internal",
+  );
+  const externalClients = filteredClients.filter(
+    (c) => getRevenueOrigin(c.campaignDetails) === "External",
+  );
+
+  const internalComm = filteredCommissions
+    .filter((c) => {
+      const cl = clients.find((client) => client.id === c.clientId);
+      return getRevenueOrigin(cl?.campaignDetails) === "Internal";
+    })
+    .reduce((sum, c) => sum + c.amount, 0);
+
+  const externalComm = filteredCommissions
+    .filter((c) => {
+      const cl = clients.find((client) => client.id === c.clientId);
+      return getRevenueOrigin(cl?.campaignDetails) === "External";
+    })
+    .reduce((sum, c) => sum + c.amount, 0);
+
+  return (
+    <div className="space-y-8 max-w-7xl mx-auto pb-12 select-none">
+      {/* Header and TimeRangePicker */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="font-serif text-3xl font-extrabold text-brand-teal tracking-wide">
+            Sales & Commission Hub
+          </h1>
+          <p className="text-muted-gray text-sm mt-1">
+            Trace sales conversions, earnings matrix distributions, and referral
+            payouts.
+          </p>
+        </div>
+        <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
+      </div>
+
+      {/* Earnings Breakdown Matrix */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white border border-border-warm border-l-[3px] border-l-brand-olive p-6 rounded-lg shadow-sm">
+          <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
+            Total Payouts Released
+          </p>
+          <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
+            ${totalEarnings.toLocaleString()}
+          </p>
+          <div className="text-brand-olive text-xs font-semibold flex items-center gap-1 mt-4">
+            <Award className="w-3.5 h-3.5" />
+            <span>Successfully cleared settlements</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-border-warm border-l-[3px] border-l-brand-teal p-6 rounded-lg shadow-sm">
+          <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
+            Awaiting Clearance
+          </p>
+          <p className="text-3xl font-bold text-brand-teal mt-2 tracking-tight">
+            ${pendingCommissions.toLocaleString()}
+          </p>
+          <div className="text-brand-teal text-xs font-semibold flex items-center gap-1 mt-4">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>Pending administrative reviews</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-border-warm border-l-[3px] border-l-charcoal p-6 rounded-lg shadow-sm">
+          <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
+            Referred Client Base
+          </p>
+          <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
+            {referredClientsCount} Clients
+          </p>
+          <div className="text-muted-gray text-xs font-semibold flex items-center gap-1 mt-4">
+            <Users className="w-3.5 h-3.5" />
+            <span>Active pipeline conversions</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Split: Commission Audit Dashboard and Revenue Source Dashboard */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Commission Audit Table */}
+        <div className="lg:col-span-2 bg-white border border-border-warm rounded-lg shadow-sm overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="px-6 py-4 border-b border-border-warm bg-neutral-50/50 flex justify-between items-center">
+              <h2 className="font-serif text-base font-bold text-brand-teal">
+                Commission Payout Audits
+              </h2>
+              <span className="text-[9px] font-bold text-brand-teal bg-brand-teal/5 px-2 py-0.5 rounded">
+                REPRESENTATIVE TRACE
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
+                    <th className="px-6 py-3">Client Reference</th>
+                    <th className="px-6 py-3">Payout Amt</th>
+                    <th className="px-6 py-3">Due Date</th>
+                    <th className="px-6 py-3">Status</th>
+                    <th className="px-6 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-warm text-xs text-charcoal">
+                  {filteredCommissions.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="text-center py-6 italic text-muted-gray"
+                      >
+                        No commissions registered.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCommissions.map((comm) => (
+                      <tr
+                        key={comm.id}
+                        className="hover:bg-neutral-50/30 transition-colors"
+                      >
+                        <td className="px-6 py-3.5">
+                          <span className="font-bold block">
+                            {comm.clientName}
+                          </span>
+                          <span className="text-[10px] text-muted-gray mt-0.5 block">
+                            {comm.details}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3.5 font-bold">
+                          ${comm.amount.toLocaleString()}
+                        </td>
+                        <td className="px-6 py-3.5 text-muted-gray font-mono text-[11px]">
+                          {comm.date}
+                        </td>
+                        <td className="px-6 py-3.5">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[9px] ${
+                              comm.status === "Paid"
+                                ? "text-brand-olive bg-brand-olive/10"
+                                : comm.status === "Approved"
+                                  ? "text-brand-teal bg-brand-teal/10"
+                                  : "text-status-late bg-status-late/10"
+                            }`}
+                          >
+                            {comm.status}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3.5 text-right">
+                          {comm.status === "Pending" && (
+                            <button
+                              onClick={() => handleRequestPayout(comm)}
+                              className="px-2.5 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer transition-colors"
+                            >
+                              Release Payout
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* View Revenue Source Dashboard partition */}
+        <div className="bg-white border border-border-warm rounded-lg p-6 shadow-sm space-y-5">
+          <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
+            <PieChart className="w-5 h-5 text-brand-teal" />
+            <h2 className="font-serif text-base font-bold text-brand-teal">
+              Revenue Origins Partition
+            </h2>
+          </div>
+          <p className="text-[11px] text-muted-gray leading-normal">
+            Segregate referred income pipelines by campaigns (Internal) vs
+            Broker referrals (External) channels.
+          </p>
+
+          <div className="space-y-3">
+            {/* Internal Origin Row */}
+            <div
+              onClick={() =>
+                setSelectedSource(
+                  selectedSource === "Internal" ? null : "Internal",
+                )
+              }
+              className={`p-3.5 border rounded-lg cursor-pointer transition-all ${
+                selectedSource === "Internal"
+                  ? "bg-brand-teal/5 border-brand-teal shadow-sm"
+                  : "border-border-warm hover:bg-neutral-50/50"
+              }`}
+            >
+              <div className="flex justify-between items-center">
+                <span className="font-bold text-xs text-charcoal">
+                  Internal Campaign Sources
+                </span>
+                <span className="text-xs font-bold text-brand-teal">
+                  ${internalComm.toLocaleString()}
+                </span>
+              </div>
+              <p className="text-[9px] text-muted-gray mt-1">
+                {internalClients.length} referred directories
+              </p>
+            </div>
+
+            {/* External Origin Row */}
+            <div
+              onClick={() =>
+                setSelectedSource(
+                  selectedSource === "External" ? null : "External",
+                )
+              }
+              className={`p-3.5 border rounded-lg cursor-pointer transition-all ${
+                selectedSource === "External"
+                  ? "bg-brand-teal/5 border-brand-teal shadow-sm"
+                  : "border-border-warm hover:bg-neutral-50/50"
+              }`}
+            >
+              <div className="flex justify-between items-center">
+                <span className="font-bold text-xs text-charcoal">
+                  External Referral channels
+                </span>
+                <span className="text-xs font-bold text-charcoal">
+                  ${externalComm.toLocaleString()}
+                </span>
+              </div>
+              <p className="text-[9px] text-muted-gray mt-1">
+                {externalClients.length} referred directories
+              </p>
+            </div>
+          </div>
+
+          {/* Deep-link referral list */}
+          {selectedSource && (
+            <div className="pt-2 border-t border-border-warm/60 space-y-2.5 animate-fade-in max-h-[180px] overflow-y-auto pr-1">
+              <span className="text-[9px] font-bold text-muted-gray uppercase block tracking-wider">
+                Select Client to view Profile:
+              </span>
+              <div className="space-y-1.5">
+                {(selectedSource === "Internal"
+                  ? internalClients
+                  : externalClients
+                ).map((c) => (
+                  <div
+                    key={c.id}
+                    onClick={() => navigate(`/clients/${c.id}`)}
+                    className="p-2 border border-border-warm hover:border-brand-teal/40 rounded flex justify-between items-center cursor-pointer transition-colors group bg-neutral-50/30 font-semibold"
+                  >
+                    <div className="flex flex-col">
+                      <span className="text-[11px] font-bold text-charcoal group-hover:text-brand-teal transition-colors">
+                        Client: {c.name}
+                      </span>
+                      <span className="text-[9px] text-brand-teal font-bold mt-0.5">
+                        Agent / Source:{" "}
+                        {c.campaignDetails || "Direct Attribution"}
+                      </span>
+                    </div>
+                    <ChevronRight className="w-3.5 h-3.5 text-muted-gray group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
