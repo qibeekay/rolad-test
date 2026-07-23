@@ -21,7 +21,7 @@ const hasPermissionForRoute = (
     case "MD / CEO":
       return true;
     case "Administrator":
-      return path !== "/accounts" && path !== "/marketing";
+      return path !== "/accounts" && path !== "/marketing" && path !== "/sales";
     case "Accounts Lead":
       return path !== "/hr" && path !== "/marketing";
     case "Project Manager":
@@ -82,9 +82,9 @@ const Sidebar = ({ isMobile }: SidebarProps) => {
     <>
       {/* Sidebar */}
       <aside
-        className={`fixed md:relative inset-y-0 left-0 z-40 w-60 bg-brand-teal transform transition-transform duration-300 ease-in-out
+        className={`fixed mlg:relative inset-y-0 left-0 z-40 w-60 bg-brand-teal transform transition-transform duration-300 ease-in-out
           flex flex-col border-r border-white/10 h-full shadow-lg shrink-0
-          ${isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
+          ${isOpen ? "translate-x-0" : "-translate-x-full mlg:translate-x-0"}
         `}
       >
         {/* Header Branding */}

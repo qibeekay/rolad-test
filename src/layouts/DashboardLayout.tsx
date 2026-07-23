@@ -12,10 +12,10 @@ const DashboardLayout = () => {
   useEffect(() => {
     const checkScreenSize = () => {
       const width = window.innerWidth;
-      setIsMobile(width < 768); // md breakpoint - mobile/tablet
+      setIsMobile(width < 1100); // md breakpoint - mobile/tablet
       // Between 768px and 1279px (md to lg), collapse by default
       // At 1280px+ (xl), expand by default
-      setIsCollapsedDefault(width >= 768 && width < 1280);
+      setIsCollapsedDefault(width >= 1100 && width < 1280);
     };
 
     checkScreenSize();
@@ -44,7 +44,7 @@ const DashboardLayout = () => {
       {/* Overlay for mobile when sidebar is open */}
       {isMobile && isOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="fixed inset-0 bg-black/50 z-40 mlg:hidden"
           onClick={closeSidebarOnMobile}
         />
       )}
@@ -53,7 +53,7 @@ const DashboardLayout = () => {
 
       <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
         <Topbar toggleSidebar={toggle} isMobile={isMobile} />
-        <main className="flex-1 overflow-auto bg-bg-warm p-6 md:p-8">
+        <main className="flex-1 overflow-auto bg-bg-warm p-6 mlg:p-8">
           <Outlet />
         </main>
       </div>

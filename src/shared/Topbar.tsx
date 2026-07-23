@@ -1,7 +1,7 @@
 import { getInitials } from "../utils/getInitials";
 import { getImageSrc } from "../utils/imageUtils";
 import { MenuIcon, Bell, History } from "lucide-react";
-
+import { useNotifications } from "./hooks/useLiveQueries";
 import { useAuthStore } from "../store/authStore";
 
 interface TopbarProps {
@@ -15,14 +15,20 @@ const Topbar = ({ toggleSidebar, isMobile }: TopbarProps) => {
   const userPhoto = user?.photo || "";
   const userEmail = user?.role || "MD/CEO";
 
+  const { data: notificationsEnvelope } = useNotifications();
+  const notificationsList = Array.isArray(notificationsEnvelope)
+    ? notificationsEnvelope
+    : (notificationsEnvelope as any)?.data || [];
+  const unreadCount = notificationsList.filter((n: any) => !n.read).length;
+
   return (
-    <div className="w-full h-[84px] flex items-center justify-between px-6 md:px-8 bg-white border-b border-border-warm shrink-0 shadow-sm">
+    <div className="w-full h-[84px] flex items-center justify-between px-6 mlg:px-8 bg-white border-b border-border-warm shrink-0 shadow-sm">
       <div className="flex items-center flex-1">
         {/* Menu button - visible on mobile */}
         {isMobile && (
           <button
             onClick={toggleSidebar}
-            className="mr-4 p-2 rounded-lg hover:bg-neutral-50 transition-colors md:hidden cursor-pointer"
+            className="mr-4 p-2 rounded-lg hover:bg-neutral-50 transition-colors mlg:hidden cursor-pointer"
           >
             <MenuIcon className="w-5 h-5 text-neutral-600" />
           </button>
@@ -49,8 +55,11 @@ const Topbar = ({ toggleSidebar, isMobile }: TopbarProps) => {
       <div className="flex items-center gap-5">
         {/* bell & history icons */}
         <div className="flex items-center gap-2 text-muted-gray">
-          <button className="p-2 rounded-lg hover:bg-neutral-50 hover:text-charcoal transition-colors cursor-pointer">
+          <button className="p-2 rounded-lg hover:bg-neutral-50 hover:text-charcoal transition-colors cursor-pointer relative">
             <Bell className="w-4.5 h-4.5" />
+            {unreadCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
+            )}
           </button>
           <button className="p-2 rounded-lg hover:bg-neutral-50 hover:text-charcoal transition-colors cursor-pointer">
             <History className="w-4.5 h-4.5" />
@@ -58,11 +67,11 @@ const Topbar = ({ toggleSidebar, isMobile }: TopbarProps) => {
         </div>
 
         {/* Divider */}
-        <div className="h-8 w-px bg-border-warm hidden md:block" />
+        <div className="h-8 w-px bg-border-warm hidden mlg:block" />
 
         {/* profile details */}
         <div className="flex items-center gap-3">
-          <div className="hidden md:flex flex-col text-right">
+          <div className="hidden mlg:flex flex-col text-right">
             <span className="text-sm font-semibold text-charcoal leading-none">
               {displayName}
             </span>

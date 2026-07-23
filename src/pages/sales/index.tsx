@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
-import { useDataStore, type CommissionItem } from "../../store/dataStore";
+import { useMockStore, type CommissionItem } from "../../store/mockStore";
 import Button from "../../components/Button";
 import TimeRangePicker from "../../components/TimeRangePicker";
 import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
 import { toast } from "../../utils/toast";
+import { useReleaseSalesPayoutMutation } from "../../shared/hooks/useLiveQueries";
+import { toKoboInt } from "../../shared/money";
 import {
   TrendingUp,
   DollarSign,
@@ -25,7 +27,7 @@ export default function SalesDashboard() {
   const role = user?.role || "MD / CEO";
 
   const { clients, commissions, actionCommission, logActivity } =
-    useDataStore();
+    useMockStore();
 
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
     range: "all",
@@ -58,34 +60,50 @@ export default function SalesDashboard() {
   };
 
   // Filter commissions & clients
-  const filteredCommissions = commissions.filter((c) => filterByTime(c.date));
-  const filteredClients = clients.filter((c) => {
+  const filteredCommissions = commissions.filter((c: any) => filterByTime(c.date));
+  const filteredClients = clients.filter((c: any) => {
     if (timeRange.range === "all") return true;
     return (
-      c.ledger.some((l) => filterByTime(l.dueDate)) ||
-      c.documents.some((d) => filterByTime(d.timestamp))
+      c.ledger.some((l: any) => filterByTime(l.dueDate)) ||
+      c.documents.some((d: any) => filterByTime(d.timestamp))
     );
   });
 
   // Calculate earnings analytics
   const totalEarnings = filteredCommissions
-    .filter((c) => c.status === "Paid")
-    .reduce((sum, c) => sum + c.amount, 0);
+    .filter((c: any) => c.status === "Paid")
+    .reduce((sum: number, c: any) => sum + c.amount, 0);
 
   const pendingCommissions = filteredCommissions
-    .filter((c) => c.status === "Pending" || c.status === "Approved")
-    .reduce((sum, c) => sum + c.amount, 0);
+    .filter((c: any) => c.status === "Pending" || c.status === "Approved")
+    .reduce((sum: number, c: any) => sum + c.amount, 0);
 
   const referredClientsCount = filteredClients.length;
 
+  const releasePayoutMutation = useReleaseSalesPayoutMutation();
+
   const handleRequestPayout = (comm: CommissionItem) => {
-    actionCommission(comm.id, "Approved");
-    toast.success(
-      `Payout release request logged for $${comm.amount.toLocaleString()}!`,
-    );
-    logActivity(
-      `Sales requested payout release for commission of $${comm.amount.toLocaleString()} (Client: ${comm.clientName})`,
-      user?.name || role,
+    releasePayoutMutation.mutate(
+      {
+        clientId: comm.clientId,
+        commissionAmountKobo: toKoboInt(comm.amount).toString(),
+        note: comm.details,
+      },
+      {
+        onSuccess: () => {
+          actionCommission(comm.id, "Approved");
+          toast.success(
+            `Payout release request logged for ₦${comm.amount.toLocaleString()}!`,
+          );
+          logActivity(
+            `Sales requested payout release for commission of ₦${comm.amount.toLocaleString()} (Client: ${comm.clientName})`,
+            user?.name || role,
+          );
+        },
+        onError: (err: any) => {
+          toast.error(err.messages?.[0] || "Failed to submit release payout request.");
+        },
+      }
     );
   };
 
@@ -108,25 +126,25 @@ export default function SalesDashboard() {
   };
 
   const internalClients = filteredClients.filter(
-    (c) => getRevenueOrigin(c.campaignDetails) === "Internal",
+    (c: any) => getRevenueOrigin(c.campaignDetails) === "Internal",
   );
   const externalClients = filteredClients.filter(
-    (c) => getRevenueOrigin(c.campaignDetails) === "External",
+    (c: any) => getRevenueOrigin(c.campaignDetails) === "External",
   );
 
   const internalComm = filteredCommissions
-    .filter((c) => {
-      const cl = clients.find((client) => client.id === c.clientId);
+    .filter((c: any) => {
+      const cl = clients.find((client: any) => client.id === c.clientId);
       return getRevenueOrigin(cl?.campaignDetails) === "Internal";
     })
-    .reduce((sum, c) => sum + c.amount, 0);
+    .reduce((sum: number, c: any) => sum + c.amount, 0);
 
   const externalComm = filteredCommissions
-    .filter((c) => {
-      const cl = clients.find((client) => client.id === c.clientId);
+    .filter((c: any) => {
+      const cl = clients.find((client: any) => client.id === c.clientId);
       return getRevenueOrigin(cl?.campaignDetails) === "External";
     })
-    .reduce((sum, c) => sum + c.amount, 0);
+    .reduce((sum: number, c: any) => sum + c.amount, 0);
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12 select-none">
@@ -151,7 +169,7 @@ export default function SalesDashboard() {
             Collected revenue
           </p>
           <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
-            ${totalEarnings.toLocaleString()}
+            ₦{totalEarnings.toLocaleString()}
           </p>
           <div className="text-brand-olive text-xs font-semibold flex items-center gap-1 mt-4">
             <Award className="w-3.5 h-3.5" />
@@ -164,7 +182,7 @@ export default function SalesDashboard() {
             Awaiting Clearance
           </p>
           <p className="text-3xl font-bold text-brand-teal mt-2 tracking-tight">
-            ${pendingCommissions.toLocaleString()}
+            ₦{pendingCommissions.toLocaleString()}
           </p>
           <div className="text-brand-teal text-xs font-semibold flex items-center gap-1 mt-4">
             <TrendingUp className="w-3.5 h-3.5" />
@@ -223,9 +241,9 @@ export default function SalesDashboard() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCommissions.map((comm) => {
+                    filteredCommissions.map((comm: any) => {
                       const client = clients.find(
-                        (c) => c.id === comm.clientId,
+                        (c: any) => c.id === comm.clientId,
                       );
                       const agentName = client?.closureAgent || "No Agent";
                       return (
@@ -247,7 +265,7 @@ export default function SalesDashboard() {
                             </span>
                           </td>
                           <td className="px-6 py-3.5 font-bold">
-                            ${comm.amount.toLocaleString()}
+                            ₦{comm.amount.toLocaleString()}
                           </td>
                           <td className="px-6 py-3.5 text-muted-gray font-mono text-[11px]">
                             {comm.date}
@@ -317,7 +335,7 @@ export default function SalesDashboard() {
                   Internal Campaign Sources
                 </span>
                 <span className="text-xs font-bold text-brand-teal">
-                  ${internalComm.toLocaleString()}
+                  ₦{internalComm.toLocaleString()}
                 </span>
               </div>
               <p className="text-[9px] text-muted-gray mt-1">
@@ -343,7 +361,7 @@ export default function SalesDashboard() {
                   External Referral channels
                 </span>
                 <span className="text-xs font-bold text-charcoal">
-                  ${externalComm.toLocaleString()}
+                  ₦{externalComm.toLocaleString()}
                 </span>
               </div>
               <p className="text-[9px] text-muted-gray mt-1">
@@ -362,7 +380,7 @@ export default function SalesDashboard() {
                 {(selectedSource === "Internal"
                   ? internalClients
                   : externalClients
-                ).map((c) => (
+                ).map((c: any) => (
                   <div
                     key={c.id}
                     onClick={() => navigate(`/clients/${c.id}`)}

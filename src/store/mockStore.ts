@@ -610,7 +610,7 @@ const initialRois: RoiItem[] = [
   },
 ];
 
-export const useDataStore = create<DataState>((set) => ({
+export const useMockStore = create<DataState>((set) => ({
   clients: initialClients,
   projects: initialProjects,
   employees: initialEmployees,

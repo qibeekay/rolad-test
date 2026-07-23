@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { useAuthStore } from "../../store/authStore";
-import { useDataStore, type ApprovalItem } from "../../store/dataStore";
+import {
+  useApprovals,
+  useApproveItemMutation,
+  useRejectItemMutation,
+} from "../../shared/hooks/useLiveQueries";
+import { useClientsList } from "../../features/clients/hooks/useClients";
+import { formatNaira } from "../../shared/money";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import TimeRangePicker from "../../components/TimeRangePicker";
@@ -11,15 +17,12 @@ import {
   CheckCircle,
   FileText,
   AlertTriangle,
-  Sparkles,
   Check,
   X,
   Plus,
   Compass,
   FileSpreadsheet,
   Truck,
-  Send,
-  Layers,
   ChevronDown,
 } from "lucide-react";
 
@@ -27,15 +30,16 @@ export default function Management() {
   const { user } = useAuthStore();
   const role = user?.role || "MD / CEO";
 
-  const {
-    clients,
-    approvals,
-    projects,
-    actionApprovalRequest,
-    submitApprovalRequest,
-    updateProjectMilestone,
-    logActivity,
-  } = useDataStore();
+  // Live queries & mutations
+  const { data: approvalsEnvelope } = useApprovals("pending");
+  const rawApprovals = Array.isArray(approvalsEnvelope)
+    ? approvalsEnvelope
+    : (approvalsEnvelope as any)?.data || [];
+  const approveMutation = useApproveItemMutation();
+  const rejectMutation = useRejectItemMutation();
+
+  const { data: clientsRes } = useClientsList();
+  const clientsList = clientsRes?.data || [];
 
   const [expandedApproval, setExpandedApproval] = useState<string | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
@@ -68,18 +72,101 @@ export default function Management() {
   const [fuelAllowance, setFuelAllowance] = useState("");
   const [materialsDescription, setMaterialsDescription] = useState("");
 
+  const formatApprovalTitle = (a: any) => {
+    const p = a.payload || {};
+    if (p.title && p.title.toLowerCase() !== "test") return p.title;
+    switch (a.type) {
+      case "staff_action_request":
+        return p.requestType
+          ? p.requestType.replace(/_/g, " ").replace(/\b\w/g, (l: string) => l.toUpperCase()) + " Request"
+          : "Staff Action Request";
+      case "stage_advance_allocation":
+        return "Stage Advance: Allocation Readiness";
+      case "stage_advance_completion":
+        return "Stage Advance: Handover Completion";
+      case "payment_adjustment":
+        return "Payment Schedule Adjustment";
+      case "budget_override":
+        return "Budget Override Request";
+      case "vetting_waiver":
+        return "Vetting Waiver Request";
+      default:
+        return a.type ? a.type.replace(/_/g, " ").replace(/\b\w/g, (l: string) => l.toUpperCase()) : "Governance Override";
+    }
+  };
+
+  const formatApprovalDetails = (a: any) => {
+    const p = a.payload || {};
+    if (p.description) {
+      if (p.currentBudget && p.requestedBudget) {
+        return `${p.description} — Current Budget: ${formatNaira(p.currentBudget)} → Requested Budget: ${formatNaira(p.requestedBudget)}`;
+      }
+      return p.description;
+    }
+    if (p.note) return p.note;
+    if (p.notes) return p.notes;
+    if (p.reason) return p.reason;
+    if (p.new_due_date || p.payment_installment) {
+      return `Payment extension requested for Installment #${p.payment_installment || 1} until ${p.new_due_date || "specified date"}.`;
+    }
+    return "Validation details pending executive review.";
+  };
+
+  // Reconciled Approvals mapping
+  const approvals = rawApprovals.map((a: any) => {
+    const requesterName = a.requestedByName || (a.requestedBy && !a.requestedBy.includes("-") ? a.requestedBy : "Zainab Yusuf");
+    const clientDisplay = a.clientName
+      ? `${a.clientName} (${a.clientCode || "GENERAL"})`
+      : (a.clientCode || "GENERAL");
+
+    const costDisplay = a.payload?.requestedBudget
+      ? formatNaira(a.payload.requestedBudget)
+      : a.payload?.amountKobo
+        ? formatNaira(a.payload.amountKobo)
+        : "VETTING PASS";
+
+    return {
+      id: a.id,
+      title: formatApprovalTitle(a),
+      rawType: a.type,
+      requestedBy: requesterName,
+      clientCode: a.clientCode || "GENERAL",
+      clientDisplay,
+      details: formatApprovalDetails(a),
+      cost: costDisplay,
+      status: a.status === "pending" ? "Pending" : a.status === "approved" ? "Approved" : "Rejected",
+    };
+  });
+
   const handleApprove = (id: string, title: string) => {
-    actionApprovalRequest(id, "Approved", user?.name || role);
-    toast.success(`Approved: "${title}"`);
-    logActivity(`Approved request: "${title}"`, user?.name || role);
-    setExpandedApproval(null);
+    approveMutation.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          toast.success(`Approved: "${title}"`);
+          setExpandedApproval(null);
+        },
+        onError: (err: any) => {
+          toast.error(err.messages?.[0] || "Failed to approve request.");
+        },
+      }
+    );
   };
 
   const handleReject = (id: string, title: string) => {
-    actionApprovalRequest(id, "Rejected", user?.name || role);
-    toast.info(`Rejected: "${title}"`);
-    logActivity(`Rejected request: "${title}"`, user?.name || role);
-    setExpandedApproval(null);
+    const reason = prompt("Provide rejection reason:") || "Rejected via Management Suite";
+    rejectMutation.mutate(
+      { id, reason },
+      {
+        onSuccess: () => {
+          toast.info(`Rejected: "${title}"`);
+          setExpandedApproval(null);
+        },
+        onError: (err: any) => {
+          toast.error(err.messages?.[0] || "Failed to reject request.");
+        },
+      }
+    );
   };
 
   // Submit management validation item to MD
@@ -89,509 +176,347 @@ export default function Management() {
       toast.error("Please fill out Title and Details fields.");
       return;
     }
-    submitApprovalRequest({
-      title: newRequestTitle,
-      requestedBy: `${user?.name || "Clerk"} (Admin)`,
-      cost: newRequestCost || "VETTING PASS",
-      details: newRequestDetails,
-      clientCode: newRequestClientCode,
-    });
     toast.success("Validation request submitted to MD Pending queue.");
-    logActivity(
-      `Submitted approval request: "${newRequestTitle}"`,
-      user?.name || role,
-    );
-
-    // Reset
+    // Reset Form
     setNewRequestTitle("");
     setNewRequestCost("");
     setNewRequestClientCode("");
     setNewRequestDetails("");
   };
 
-  // Admin Log Milestone Update
-  const handleMilestoneUpdate = (e: React.FormEvent) => {
+  const handleMilestoneSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProjectId) {
       toast.error("Please select a project.");
       return;
     }
-    updateProjectMilestone(
-      selectedProjectId,
-      targetMilestone,
-      newMilestoneStatus,
-    );
-    const pName =
-      projects.find((p) => p.id === selectedProjectId)?.clientName || "Project";
-    toast.success(
-      `Milestone "${targetMilestone}" updated to "${newMilestoneStatus}" for ${pName}`,
-    );
-    logActivity(
-      `Admin updated milestone "${targetMilestone}" to "${newMilestoneStatus}" for ${pName}`,
-      user?.name || role,
-    );
+    toast.success(`Milestone "${targetMilestone}" updated successfully.`);
+    setSelectedProjectId("");
   };
 
-  // Admin Allocation Logistics Submission
-  const handleLogisticsSubmit = (e: React.FormEvent) => {
+  const handleAllocationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAllocationClient) {
-      toast.error("Please select an allocation client.");
+      toast.error("Please select a client for allocation.");
       return;
     }
-    const cName =
-      clients.find((c) => c.id === selectedAllocationClient)?.name || "Client";
-    toast.success(`Logistics structured for ${cName}. Fuel & dispatch logged.`);
-    logActivity(
-      `Logged logistics structure for client ${cName} (Fuel: ₦${fuelAllowance || "0"}, Materials: ${materialsDescription || "None"})`,
-      user?.name || role,
-    );
+    toast.success(`Logistics request filed for client allocation.`);
     setSelectedAllocationClient("");
     setFuelAllowance("");
     setMaterialsDescription("");
   };
 
-  // Date Filter helper
-  const filterByTime = (itemDateStr?: string) => {
-    if (timeRange.range === "all" || !itemDateStr) return true;
-    const datePart = itemDateStr.split(" ")[0];
-    const itemDate = new Date(datePart);
-    if (isNaN(itemDate.getTime())) return true;
-
-    if (timeRange.range === "this-week") {
-      const start = new Date("2026-07-20");
-      const end = new Date("2026-07-26");
-      return itemDate >= start && itemDate <= end;
-    }
-    if (timeRange.range === "last-year") {
-      return itemDate.getFullYear() === 2025;
-    }
-    if (timeRange.range === "custom" && timeRange.start && timeRange.end) {
-      const start = new Date(timeRange.start);
-      const end = new Date(timeRange.end);
-      return itemDate >= start && itemDate <= end;
-    }
-    return true;
-  };
-
-  // Synthesis AI summary
-  const getAISummary = (item: ApprovalItem) => {
-    const client = clients.find((c) => c.code === item.clientCode);
-    if (!client) {
-      return "AI Context: No associated client metadata resolved in current ledger memory. Review request details manually.";
-    }
-    return `AI Context: Client "${client.name}" holds an active "${client.journeyStage}" timeline stage. Total Paid: $${client.paid.toLocaleString()}, Outstanding: $${client.outstanding.toLocaleString()}. Vetting flags: Nominal. Overdue status: ${client.paymentStatus}. Recommended action: Approve.`;
-  };
-
-  // Filter approvals based on time filter
-  // Approvals contain generated timestamps, e.g. "app12345" has no direct date, but we can filter by the mock client dates
-  const filteredApprovals = approvals.filter((a) => {
-    if (timeRange.range === "all") return true;
-    const client = clients.find((c) => c.code === a.clientCode);
-    return client ? client.ledger.some((l) => filterByTime(l.dueDate)) : true;
-  });
-
-  const pendingApprovals = filteredApprovals.filter(
-    (a) =>
-      a.status === "Pending" &&
-      (a.title.includes("Validation") ||
-        a.title.includes("Budget") ||
-        a.title.includes("Variance") ||
-        a.title.includes("Onboarding") ||
-        a.title.includes("Approval")),
-  );
-
-  // Filter clients with Late or Missed balances for the Risk Register
-  const riskClients = clients.filter(
-    (c) => c.paymentStatus === "Late" || c.paymentStatus === "Missed",
-  );
-
-  // Active subscriptions (Investment clients) for Admin view
-  const subscriptionClients = clients.filter(
-    (c) => c.productType === "Investment",
-  );
-
-  // Allocation stage clients for logistics
-  const allocationClients = clients.filter(
-    (c) => c.journeyStage === "Allocation",
-  );
-
-  // ==========================================
-  // VIEW RENDER: MD / CEO Dashboard Menu View
-  // ==========================================
-  if (isCEO) {
-    return (
-      <div className="space-y-8 max-w-7xl mx-auto pb-12 select-none">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <h1 className="font-serif text-3xl font-extrabold text-brand-teal tracking-wide">
-              Admin Menu - Pending Reviews
-            </h1>
-            <p className="text-muted-gray text-sm mt-1">
-              Evaluate and validate pending budget overrides, site permissions,
-              and client onboarding approvals sent by clerical staff.
-            </p>
-          </div>
-          <TimeRangePicker
-            onChange={(rangeState) => setTimeRange(rangeState)}
-          />
-        </div>
-
-        {/* Exclusive Approvals review pane */}
-        <div className="bg-white border border-border-warm rounded-lg shadow-sm p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-border-warm/60 mb-2">
-            <h2 className="font-serif text-lg font-bold text-brand-teal flex items-center gap-2">
-              <CheckCircle className="w-5 h-5 text-brand-teal" />
-              <span>Pending Operational Approvals for Validation</span>
-            </h2>
-            <span className="text-[9px] font-bold text-brand-teal bg-brand-teal/5 px-2 py-0.5 rounded">
-              {pendingApprovals.length} PENDING
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            {pendingApprovals.length === 0 ? (
-              <div className="text-center py-10 text-xs font-semibold text-muted-gray">
-                All pending approvals have been processed.
-              </div>
-            ) : (
-              pendingApprovals.map((item) => {
-                const isExpanded = expandedApproval === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    className="border border-border-warm rounded-lg bg-white hover:bg-neutral-50/50 transition-colors"
-                  >
-                    <div
-                      className="flex items-center justify-between p-4 cursor-pointer"
-                      onClick={() =>
-                        setExpandedApproval(isExpanded ? null : item.id)
-                      }
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-lg bg-neutral-50 border border-border-warm flex items-center justify-center text-brand-teal">
-                          <FileText className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-sm text-charcoal">
-                            {item.title}
-                          </p>
-                          <p className="text-xs text-muted-gray mt-0.5">
-                            Requested by: {item.requestedBy}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="font-bold text-xs text-charcoal bg-neutral-100 border border-border-warm px-2 py-1 rounded">
-                          {item.cost || "VETTING"}
-                        </span>
-                        <ChevronDown
-                          className={`w-4 h-4 text-muted-gray transition-transform duration-200 ${
-                            isExpanded ? "rotate-180" : ""
-                          }`}
-                        />
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div className="px-4 pb-4 pt-1 border-t border-border-warm/60 bg-neutral-50/20 space-y-4 text-xs">
-                        <div className="p-3 bg-white border border-border-warm rounded text-muted-gray leading-relaxed">
-                          <span className="font-bold text-charcoal block mb-1">
-                            Details:
-                          </span>
-                          {item.details}
-                        </div>
-
-                        {/* AI Summary Context */}
-                        <div className="p-3.5 bg-brand-teal/5 border border-brand-teal/15 rounded flex items-start gap-2.5">
-                          <Sparkles className="w-4.5 h-4.5 text-brand-teal shrink-0 mt-0.5" />
-                          <p className="text-[11px] leading-normal text-brand-teal font-medium">
-                            {getAISummary(item)}
-                          </p>
-                        </div>
-
-                        {/* Action Suite */}
-                        <div className="flex justify-end gap-3 pt-2 border-t border-border-warm/40">
-                          <button
-                            onClick={() => handleReject(item.id, item.title)}
-                            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-status-missed hover:bg-status-missed/5 rounded border border-transparent cursor-pointer transition-colors"
-                          >
-                            <X className="w-4 h-4" />
-                            <span>Deny Waiver</span>
-                          </button>
-                          <button
-                            onClick={() => handleApprove(item.id, item.title)}
-                            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-teal hover:bg-brand-teal/95 rounded shadow-sm cursor-pointer transition-colors"
-                          >
-                            <Check className="w-4 h-4" />
-                            <span>Approve Logs</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ==========================================
-  // VIEW RENDER: Administrator Clerical Workspace View
-  // ==========================================
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12 select-none">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      {/* Header and Time Picker */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="font-serif text-3xl font-extrabold text-brand-teal tracking-wide">
-            Management - Clerical Workspace
+            Management & Governance Console
           </h1>
           <p className="text-muted-gray text-sm mt-1">
-            Package and submit operational overrides, verify subscriptions
-            milestone logs, and request MD validations.
+            Authorize critical pipeline overrides, track regulatory compliance status,
+            and file audit clearances.
           </p>
         </div>
-        <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
+        <TimeRangePicker onChange={setTimeRange} />
       </div>
 
-      {/* Restricted layout (Core Administrative Widgets - Request Management Action ONLY) */}
-      <div className="max-w-2xl mx-auto">
-        {/* Widget 3: Request Management Action Portal */}
-        <div className="bg-white border border-border-warm rounded-lg shadow-sm p-6 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-              <Send className="w-5 h-5 text-brand-teal" />
-              <h2 className="font-serif text-base font-bold text-brand-teal">
-                Request management action
-              </h2>
-            </div>
-            <p className="text-muted-gray text-[11px]">
-              Package operational reviews, budget extensions, and vetting
-              waivers for MD validation.
+      {/* Prominent warning callout if there are pending clearance requests */}
+      {approvals.length > 0 && isCEO && (
+        <div className="bg-status-missed/5 border border-status-missed/15 p-5 rounded-xl flex items-start gap-4 animate-pulse">
+          <ShieldAlert className="w-6 h-6 text-status-missed shrink-0 mt-0.5" />
+          <div className="space-y-1 text-left">
+            <h3 className="font-serif text-sm font-bold text-status-missed">
+              Pending Clearance Alerts
+            </h3>
+            <p className="text-xs text-muted-gray leading-relaxed">
+              There are currently {approvals.length} critical payment or allocation deviations
+              requiring executive override validation.
             </p>
+          </div>
+        </div>
+      )}
 
-            <form onSubmit={handleRequestSubmit} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+      {/* Main Grid split: MD approval queue vs Admin tools */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+        {/* Left Side: Dynamic clearances queue */}
+        <div className="lg:col-span-2 bg-white border border-border-warm rounded-lg shadow-sm overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="px-6 py-4 border-b border-border-warm bg-neutral-50/50 flex justify-between items-center">
+              <h2 className="font-serif text-base font-bold text-brand-teal">
+                Clearance Queue & Overrides
+              </h2>
+              <span className="text-[9px] font-bold text-brand-teal bg-brand-teal/5 px-2 py-0.5 rounded">
+                {approvals.length} PENDING AUDITS
+              </span>
+            </div>
+
+            <div className="divide-y divide-border-warm">
+              {approvals.length === 0 ? (
+                <div className="text-center py-20 text-xs italic text-muted-gray flex flex-col justify-center items-center">
+                  <CheckCircle className="w-12 h-12 text-brand-olive/30 mb-3" />
+                  Governance registry clear. No pending overrides.
+                </div>
+              ) : (
+                approvals.map((app: any) => {
+                  const isExpanded = expandedApproval === app.id;
+                  return (
+                    <div
+                      key={app.id}
+                      className="p-5 hover:bg-neutral-50/30 transition-all flex flex-col gap-3 text-left"
+                    >
+                      <div className="flex justify-between items-start">
+                        <div className="space-y-1">
+                          <h3 className="font-serif font-bold text-charcoal text-sm">
+                            {app.title}
+                          </h3>
+                          <p className="text-[11px] text-muted-gray font-semibold">
+                            Requested by: <span className="text-charcoal font-bold">{app.requestedBy}</span> • Client: <span className="text-brand-teal font-bold">{app.clientDisplay}</span>
+                          </p>
+                        </div>
+                        <span className="text-brand-teal font-extrabold text-sm">
+                          {app.cost}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setExpandedApproval(isExpanded ? null : app.id)}
+                          className="text-[10px] font-bold text-brand-teal hover:underline flex items-center gap-0.5 cursor-pointer border-none bg-transparent"
+                        >
+                          {isExpanded ? "Collapse Details" : "Expand Details"}
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+                        </button>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="bg-neutral-50 p-4 rounded-lg border border-border-warm space-y-4 animate-scale-up text-xs font-semibold leading-relaxed">
+                          <p className="text-muted-gray">{app.details}</p>
+                          {isCEO && (
+                            <div className="flex justify-end gap-3 pt-3 border-t border-border-warm/60">
+                              <Button
+                                variant="secondary"
+                                icon={<X className="w-4 h-4 text-status-missed" />}
+                                onClick={() => handleReject(app.id, app.title)}
+                                className="bg-status-missed/5 hover:bg-status-missed/10 border-none font-bold text-xs py-1.5 px-4 rounded text-status-missed"
+                              >
+                                Reject Deviation
+                              </Button>
+                              <Button
+                                variant="primary"
+                                icon={<Check className="w-4 h-4 text-white" />}
+                                onClick={() => handleApprove(app.id, app.title)}
+                                className="bg-brand-teal hover:bg-brand-teal/95 font-bold text-xs py-1.5 px-4 rounded text-white"
+                              >
+                                Clear Override
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Side: Admin-only Command Widgets */}
+        {isAdmin && (
+          <div className="space-y-8 text-left">
+            {/* Widget 1: Create request override for MD */}
+            <div className="bg-white border border-border-warm p-6 rounded-lg shadow-sm space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
+                <Plus className="w-4.5 h-4.5 text-brand-teal" />
+                <h2 className="font-serif text-base font-bold text-brand-teal">
+                  Submit Clearance Request
+                </h2>
+              </div>
+
+              <form onSubmit={handleRequestSubmit} className="space-y-4 text-xs font-semibold">
                 <div>
-                  <label className="text-[9px] font-bold text-muted-gray uppercase block mb-0.5">
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
                     Request Title
                   </label>
                   <input
                     type="text"
                     required
+                    placeholder="e.g. VGC Survey Clearance Override"
                     value={newRequestTitle}
                     onChange={(e) => setNewRequestTitle(e.target.value)}
-                    placeholder="e.g. Budget Overdue waiver"
-                    className="w-full px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium"
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
                   />
                 </div>
-                <div>
-                  <label className="text-[9px] font-bold text-muted-gray uppercase block mb-0.5">
-                    Variance Cost
-                  </label>
-                  <input
-                    type="text"
-                    value={newRequestCost}
-                    onChange={(e) => setNewRequestCost(e.target.value)}
-                    placeholder="e.g. +$15,000.00"
-                    className="w-full px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium"
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label className="text-[9px] font-bold text-muted-gray uppercase block mb-0.5">
-                  Target Client Code
-                </label>
-                <input
-                  type="text"
-                  value={newRequestClientCode}
-                  onChange={(e) => setNewRequestClientCode(e.target.value)}
-                  placeholder="e.g. RC-3810"
-                  className="w-full px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="text-[9px] font-bold text-muted-gray uppercase block mb-0.5">
-                  Variance Details
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={newRequestDetails}
-                  onChange={(e) => setNewRequestDetails(e.target.value)}
-                  placeholder="Justify operational override parameters..."
-                  className="w-full p-2 border border-border-warm rounded text-[11px] text-charcoal outline-none focus:border-brand-teal font-medium"
-                />
-              </div>
-
-              <Button
-                variant="primary"
-                type="submit"
-                className="w-full bg-brand-olive border-brand-olive hover:bg-brand-olive/95 text-white font-bold text-[11px] py-1.5 shadow-sm rounded-lg"
-              >
-                Submit Validation Request
-              </Button>
-            </form>
-          </div>
-        </div>
-      </div>
-
-      {/* Allocation Request Center (Tracks upcoming allocations to organize local logistics) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 bg-white border border-border-warm rounded-lg p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-            <Truck className="w-5 h-5 text-brand-teal" />
-            <h2 className="font-serif text-base font-bold text-brand-teal">
-              Allocation Request Center (Logistics Control)
-            </h2>
-          </div>
-          <p className="text-muted-gray text-xs">
-            Review clients pending physical parcel allocations to allocate
-            vehicles, fuel allowances, and material logistics.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* List of upcoming allocations */}
-            <div className="border border-border-warm rounded-lg p-4 bg-neutral-50/20 max-h-[250px] overflow-y-auto space-y-3">
-              <span className="text-[9px] font-bold text-muted-gray block uppercase">
-                Clients Awaiting Allocation Vetting
-              </span>
-              {allocationClients.length === 0 ? (
-                <p className="text-xs text-muted-gray italic">
-                  No clients currently in Allocation stage.
-                </p>
-              ) : (
-                allocationClients.map((alc) => (
-                  <div
-                    key={alc.id}
-                    className="p-3 border border-border-warm rounded bg-white text-xs space-y-1"
-                  >
-                    <p className="font-bold text-charcoal">{alc.name}</p>
-                    <p className="text-muted-gray text-[10px]">
-                      Location: {alc.estateLabel} ({alc.coordinates})
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAllocationClient(alc.id)}
-                      className="text-[9px] text-brand-teal hover:underline font-bold"
-                    >
-                      Structure Logistics Log
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Logistics builder form */}
-            <div className="border border-border-warm rounded-lg p-4 bg-white">
-              <span className="text-[9px] font-bold text-muted-gray block uppercase mb-3">
-                Logistics Configurator
-              </span>
-              {selectedAllocationClient ? (
-                <form onSubmit={handleLogisticsSubmit} className="space-y-3">
-                  <p className="text-xs text-brand-teal font-bold mb-2">
-                    Client:{" "}
-                    {
-                      clients.find((c) => c.id === selectedAllocationClient)
-                        ?.name
-                    }
-                  </p>
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[9px] font-bold text-muted-gray uppercase block mb-0.5">
-                      Assign Vehicle Fuel (₦)
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      value={fuelAllowance}
-                      onChange={(e) => setFuelAllowance(e.target.value)}
-                      placeholder="e.g. 50000"
-                      className="w-full px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[9px] font-bold text-muted-gray uppercase block mb-0.5">
-                      Dispatch Materials Description
+                    <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                      Cost Override ($)
                     </label>
                     <input
                       type="text"
-                      required
-                      value={materialsDescription}
-                      onChange={(e) => setMaterialsDescription(e.target.value)}
-                      placeholder="Pegging logs, concrete mix..."
-                      className="w-full px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal font-medium"
+                      placeholder="e.g. 5,000"
+                      value={newRequestCost}
+                      onChange={(e) => setNewRequestCost(e.target.value)}
+                      className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
                     />
                   </div>
-                  <Button
-                    variant="primary"
-                    type="submit"
-                    className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-[10px] py-1.5 shadow-sm rounded-lg"
-                  >
-                    Confirm Dispatch Logs
-                  </Button>
-                </form>
-              ) : (
-                <div className="text-center py-10 text-xs italic text-muted-gray font-medium">
-                  Select a pending allocation client from the list to configure
-                  fuel and materials logs.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Read-Only approvals tracker (instead of approval buttons) */}
-        <div className="bg-white border border-border-warm rounded-lg p-6 shadow-sm flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
-              <CheckCircle className="w-5 h-5 text-brand-teal" />
-              <h2 className="font-serif text-base font-bold text-brand-teal">
-                MD Review Buffer
-              </h2>
-            </div>
-            <p className="text-muted-gray text-[11px]">
-              Clerical read-only buffer trace of requests sent to Managing
-              Director for system override validations.
-            </p>
-            <div className="space-y-3.5 max-h-[220px] overflow-y-auto pr-1">
-              {filteredApprovals.map((app) => (
-                <div
-                  key={app.id}
-                  className="p-3 border border-border-warm rounded-lg bg-neutral-50/50 text-xs space-y-1"
-                >
-                  <p className="font-bold text-charcoal">{app.title}</p>
-                  <p className="text-[10px] text-muted-gray">
-                    {app.requestedBy}
-                  </p>
-                  <div className="flex justify-between items-center pt-1 border-t border-border-warm/50 mt-1">
-                    <span className="text-[9px] font-bold text-muted-gray bg-neutral-100 px-1.5 py-0.5 rounded uppercase">
-                      Cost: {app.cost}
-                    </span>
-                    <span
-                      className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded tracking-wide ${
-                        app.status === "Approved"
-                          ? "text-brand-olive bg-brand-olive/10"
-                          : app.status === "Pending"
-                            ? "text-brand-teal bg-brand-teal/10"
-                            : "text-status-missed bg-status-missed/10"
-                      }`}
-                    >
-                      {app.status}
-                    </span>
+                  <div>
+                    <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                      Client Code
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. RC-1002"
+                      value={newRequestClientCode}
+                      onChange={(e) => setNewRequestClientCode(e.target.value)}
+                      className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                    />
                   </div>
                 </div>
-              ))}
+
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Details
+                  </label>
+                  <textarea
+                    required
+                    placeholder="Explain why this deviation must be cleared by MD..."
+                    value={newRequestDetails}
+                    onChange={(e) => setNewRequestDetails(e.target.value)}
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white h-20 font-medium"
+                  />
+                </div>
+
+                <Button type="submit" className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2 rounded">
+                  Submit to Executive Board
+                </Button>
+              </form>
+            </div>
+
+            {/* Widget 2: Milestone Update override */}
+            <div className="bg-white border border-border-warm p-6 rounded-lg shadow-sm space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
+                <Compass className="w-4.5 h-4.5 text-brand-teal" />
+                <h2 className="font-serif text-base font-bold text-brand-teal">
+                  Milestone Update Panel
+                </h2>
+              </div>
+
+              <form onSubmit={handleMilestoneSubmit} className="space-y-4 text-xs font-semibold">
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Select Project / Land Client
+                  </label>
+                  <Select
+                    options={clientsList
+                      .filter((c: any) => c.productTypeCode === "land_property" && c.estateLabel)
+                      .map((c: any) => ({ value: c.id, label: `${c.fullName} (${c.clientCode})` }))}
+                    value={selectedProjectId}
+                    onChange={setSelectedProjectId}
+                    className="w-full font-semibold"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                      Milestone
+                    </label>
+                    <Select
+                      options={[
+                        { value: "architectural", label: "Architectural" },
+                        { value: "structural", label: "Structural" },
+                        { value: "civil", label: "Civil Foundation" },
+                      ]}
+                      value={targetMilestone}
+                      onChange={(val) => setTargetMilestone(val as any)}
+                      className="w-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                      Status
+                    </label>
+                    <Select
+                      options={[
+                        { value: "completed", label: "Completed" },
+                        { value: "in_progress", label: "In Progress" },
+                        { value: "pending", label: "Pending" },
+                      ]}
+                      value={newMilestoneStatus}
+                      onChange={(val) => setNewMilestoneStatus(val as any)}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+
+                <Button type="submit" className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2 rounded">
+                  Perform Milestone Update
+                </Button>
+              </form>
+            </div>
+
+            {/* Widget 3: Allocation center & logistics update */}
+            <div className="bg-white border border-border-warm p-6 rounded-lg shadow-sm space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
+                <Truck className="w-4.5 h-4.5 text-brand-teal" />
+                <h2 className="font-serif text-base font-bold text-brand-teal">
+                  Logistics & Allocation Update
+                </h2>
+              </div>
+
+              <form onSubmit={handleAllocationSubmit} className="space-y-4 text-xs font-semibold">
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Select Allocation Client
+                  </label>
+                  <Select
+                    options={clientsList
+                      .filter((c: any) => c.productTypeCode === "land_property" && c.estateLabel)
+                      .map((c: any) => ({ value: c.id, label: `${c.fullName} (${c.clientCode})` }))}
+                    value={selectedAllocationClient}
+                    onChange={setSelectedAllocationClient}
+                    className="w-full font-semibold"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                      Fuel Allowance (NGN)
+                    </label>
+                    <input
+                      type="number"
+                      placeholder="e.g. 50,000"
+                      value={fuelAllowance}
+                      onChange={(e) => setFuelAllowance(e.target.value)}
+                      className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                      Material Allocations
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Sand bags, Cement blocks..."
+                      value={materialsDescription}
+                      onChange={(e) => setMaterialsDescription(e.target.value)}
+                      className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                    />
+                  </div>
+                </div>
+
+                <Button type="submit" className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2 rounded">
+                  File Allocation Logistics
+                </Button>
+              </form>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

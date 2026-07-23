@@ -1,16 +1,23 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
-import { useDataStore, type Client } from "../../store/dataStore";
+import { useMockStore, type Client } from "../../store/mockStore";
 import TimeRangePicker from "../../components/TimeRangePicker";
 import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
 import { toast } from "../../utils/toast";
+import {
+  useMarketingLeads,
+  useMarketingCampaigns,
+  useCreateMarketingCampaignMutation,
+  useMarketingKpis,
+} from "../../shared/hooks/useLiveQueries";
+import { formatNaira, toKoboInt } from "../../shared/money";
 import Button from "../../components/Button";
 import {
   Megaphone,
   TrendingUp,
   Users,
-  Target,
+  Megaphone as Target,
   Sparkles,
   Layers,
   History,
@@ -34,13 +41,14 @@ export default function MarketingDashboard() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const role = user?.role || "MD / CEO";
+  const isMarketing = role === "Marketing Officer";
 
   const {
     clients,
     updateClientCampaignDetails,
     updateClientClosureAgent,
     logActivity,
-  } = useDataStore();
+  } = useMockStore();
 
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
     range: "all",
@@ -48,6 +56,10 @@ export default function MarketingDashboard() {
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [campaignInput, setCampaignInput] = useState("");
   const [agentInput, setAgentInput] = useState("");
+  const { data: marketingLeadsData } = useMarketingLeads();
+  const { data: marketingCampaignsData } = useMarketingCampaigns();
+  const { data: marketingKpisData } = useMarketingKpis();
+  const createCampaignMutation = useCreateMarketingCampaignMutation();
   const [showLeadGenDrawer, setShowLeadGenDrawer] = useState(false);
 
   // Manual campaign form states
@@ -59,46 +71,63 @@ export default function MarketingDashboard() {
   const [newCampEnd, setNewCampEnd] = useState("");
   const [newCampSpend, setNewCampSpend] = useState("");
   const [newCampLeads, setNewCampLeads] = useState("");
+  const [newCampConversions, setNewCampConversions] = useState("");
+  const [newCampNotes, setNewCampNotes] = useState("");
   const [newCampStatus, setNewCampStatus] = useState<
     "Active" | "Completed" | "Planned"
   >("Active");
 
   const handleCreateCampaignSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isMarketing) {
+      toast.error(
+        "Only Marketing Officers are authorized to create marketing campaigns.",
+      );
+      return;
+    }
+
     const spendVal = parseFloat(newCampSpend) || 0;
     const leadsVal = parseInt(newCampLeads) || 0;
-    const costPerLead =
-      leadsVal > 0 ? (spendVal / leadsVal).toFixed(2) : "0.00";
+    const convVal = parseInt(newCampConversions) || 0;
+    const spendKoboStr = toKoboInt(spendVal).toString();
 
-    const newCampaign: CampaignItem = {
-      id: `camp-${Date.now()}`,
-      name: newCampName,
-      channel: `${newCampChannel} (${newCampObjective})`,
-      spend: spendVal,
-      leads: leadsVal,
-      startDate: newCampStart,
-      status: newCampStatus,
-    };
-
-    setCampaigns([newCampaign, ...campaigns]);
-    toast.success(
-      `Campaign "${newCampName}" added manually. Cost per lead: $${costPerLead}`,
+    createCampaignMutation.mutate(
+      {
+        name: newCampName,
+        objective: newCampObjective || undefined,
+        channel: newCampChannel.toLowerCase(),
+        startDate: newCampStart || undefined,
+        endDate: newCampEnd || undefined,
+        spendKobo: spendKoboStr,
+        leadsGenerated: leadsVal,
+        conversions: convVal,
+        notes: newCampNotes || undefined,
+      },
+      {
+        onSuccess: () => {
+          toast.success(`Campaign "${newCampName}" added to history timeline!`);
+          logActivity(
+            `Added campaign details for "${newCampName}"`,
+            user?.name || role,
+          );
+          // Reset Form
+          setNewCampName("");
+          setNewCampObjective("");
+          setNewCampChannel("Social Media");
+          setNewCampStart("");
+          setNewCampEnd("");
+          setNewCampSpend("");
+          setNewCampLeads("");
+          setNewCampConversions("");
+          setNewCampNotes("");
+          setNewCampStatus("Active");
+          setShowAddCampaignModal(false);
+        },
+        onError: (err: any) => {
+          toast.error(err.messages?.[0] || "Failed to create campaign.");
+        },
+      },
     );
-    logActivity(
-      `Manually added campaign details for "${newCampName}"`,
-      user?.name || role,
-    );
-
-    // Reset Form
-    setNewCampName("");
-    setNewCampObjective("");
-    setNewCampChannel("Social Media");
-    setNewCampStart("");
-    setNewCampEnd("");
-    setNewCampSpend("");
-    setNewCampLeads("");
-    setNewCampStatus("Active");
-    setShowAddCampaignModal(false);
   };
 
   // Mock static campaigns details
@@ -156,33 +185,117 @@ export default function MarketingDashboard() {
   };
 
   // Filter campaigns and clients based on active dates
-  const filteredCampaigns = campaigns.filter((c) => filterByTime(c.startDate));
-  const filteredClients = clients.filter((c) => {
+  const filteredCampaigns = campaigns.filter((c: any) =>
+    filterByTime(c.startDate),
+  );
+  const filteredClients = clients.filter((c: any) => {
     if (timeRange.range === "all") return true;
     return (
-      c.ledger.some((l) => filterByTime(l.dueDate)) ||
-      c.documents.some((d) => filterByTime(d.timestamp))
+      c.ledger.some((l: any) => filterByTime(l.dueDate)) ||
+      c.documents.some((d: any) => filterByTime(d.timestamp))
     );
   });
 
   // Calculate totals
   const totalCampaignSpend = filteredCampaigns.reduce(
-    (sum, c) => sum + c.spend,
+    (sum: number, c: any) => sum + c.spend,
     0,
   );
   const totalCampaignLeads = filteredCampaigns.reduce(
-    (sum, c) => sum + c.leads,
+    (sum: number, c: any) => sum + c.leads,
     0,
   );
 
-  // Reconciled direct acquisitions
+  const apiLeads = marketingLeadsData?.data || [];
+  const displayLeads =
+    apiLeads.length > 0
+      ? apiLeads.map((lead: any, idx: number) => ({
+          id: lead.clientCode || `lead-${idx}`,
+          name: lead.clientName,
+          code: lead.clientCode,
+          productType: lead.category,
+          campaignDetails: lead.campaignName || lead.referralSource || "",
+          closureAgent: lead.salesAgent || "",
+          journeyStage: lead.stage,
+          isApiLead: true,
+        }))
+      : filteredClients.map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          code: c.code,
+          productType: c.productType,
+          campaignDetails: c.campaignDetails || "",
+          closureAgent: c.closureAgent || "",
+          journeyStage: c.journeyStage || c.stage || "Active",
+          isApiLead: false,
+        }));
+
+  const totalLeadsCount = marketingLeadsData?.totalLeads ?? totalCampaignLeads;
+
+  const apiCampaigns = marketingCampaignsData?.data || [];
+  const displayCampaigns =
+    apiCampaigns.length > 0
+      ? apiCampaigns.map((camp: any) => ({
+          id: camp.id,
+          name: camp.name,
+          channel: camp.channel,
+          spendFormatted: formatNaira(camp.spendKobo),
+          leads: camp.leadsGenerated,
+          conversions: camp.conversions,
+          costPerLeadFormatted: formatNaira(camp.costPerLeadKobo),
+          createdBy: camp.createdByStaffName || "Chuka Rolad",
+          createdAt: camp.createdAt
+            ? camp.createdAt.split("T")[0]
+            : "2026-07-22",
+          status: "Active",
+        }))
+      : filteredCampaigns.map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          channel: c.channel,
+          spendFormatted: `₦${c.spend.toLocaleString()}`,
+          leads: c.leads,
+          conversions: Math.round(c.leads * 0.1),
+          costPerLeadFormatted: `₦${(c.leads > 0 ? c.spend / c.leads : 0).toFixed(2)}`,
+          createdBy: "Chuka Rolad",
+          createdAt: c.startDate || "2026-07-22",
+          status: c.status,
+        }));
+
   const acquiredClients = filteredClients.length;
   const averageCAC =
     acquiredClients > 0
       ? (totalCampaignSpend / acquiredClients).toFixed(2)
       : "0.00";
 
-  const handleEditCampaignClick = (client: Client) => {
+  const formattedTotalSpend = marketingCampaignsData?.totalSpendKobo
+    ? formatNaira(marketingCampaignsData.totalSpendKobo)
+    : `₦${totalCampaignSpend.toLocaleString()}`;
+
+  const formattedAvgCac = marketingCampaignsData?.avgCostPerLeadKobo
+    ? formatNaira(marketingCampaignsData.avgCostPerLeadKobo)
+    : `₦${averageCAC}`;
+
+  const displayTotalSpend = marketingKpisData?.totalSpendKobo
+    ? formatNaira(marketingKpisData.totalSpendKobo)
+    : formattedTotalSpend;
+
+  const displayTotalLeads = marketingKpisData?.totalLeads ?? totalLeadsCount;
+
+  const displayLeadSubtext = marketingKpisData?.leadBreakdown
+    ? `${marketingKpisData.leadBreakdown.landProperty} L&P • ${marketingKpisData.leadBreakdown.investment} Inv`
+    : marketingLeadsData?.landPropertyCount !== undefined
+      ? `${marketingLeadsData.landPropertyCount} L&P • ${marketingLeadsData.investmentCount} Inv`
+      : "Digital pipeline captures";
+
+  const displayAcquiredAccounts =
+    marketingKpisData?.acquiredAccounts ?? acquiredClients;
+
+  const displayAvgCac = marketingKpisData?.averageCacKobo
+    ? formatNaira(marketingKpisData.averageCacKobo)
+    : formattedAvgCac;
+
+  const handleEditCampaignClick = (client: any) => {
     setEditingClientId(client.id);
     setCampaignInput(client.campaignDetails || "");
     setAgentInput(client.closureAgent || "");
@@ -228,16 +341,16 @@ export default function MarketingDashboard() {
       </div>
 
       {/* Campaign Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
         <div className="bg-white border border-border-warm border-l-[3px] border-l-brand-teal p-5 rounded-lg shadow-sm">
           <p className="text-[9px] tracking-wider font-bold text-muted-gray uppercase">
             Total Marketing Spend
           </p>
-          <p className="text-2xl font-bold text-charcoal mt-2 tracking-tight">
-            ${totalCampaignSpend.toLocaleString()}
+          <p className="text-[19px] xl:text-[21px] font-bold leading-none mt-2 tracking-tight text-charcoal">
+            {displayTotalSpend}
           </p>
-          <div className="text-brand-teal text-xs font-semibold flex items-center gap-1 mt-4">
-            <Target className="w-3.5 h-3.5" />
+          <div className="text-brand-teal text-[9px] font-medium flex items-center gap-1 mt-4">
+            <Target className="w-3 h-3" />
             <span>Aggregated campaign investments</span>
           </div>
         </div>
@@ -246,12 +359,12 @@ export default function MarketingDashboard() {
           <p className="text-[9px] tracking-wider font-bold text-muted-gray uppercase">
             Total Leads Registered
           </p>
-          <p className="text-2xl font-bold text-brand-olive mt-2 tracking-tight">
-            {totalCampaignLeads} Leads
+          <p className="text-[19px] xl:text-[21px] font-bold leading-none mt-2 tracking-tight text-brand-olive">
+            {displayTotalLeads} Leads
           </p>
-          <div className="text-brand-olive text-xs font-semibold flex items-center gap-1 mt-4">
-            <Users className="w-3.5 h-3.5" />
-            <span>Digital pipeline captures</span>
+          <div className="text-brand-olive text-[9px] font-medium flex items-center gap-1 mt-4">
+            <Users className="w-3 h-3" />
+            <span>{displayLeadSubtext}</span>
           </div>
         </div>
 
@@ -259,11 +372,11 @@ export default function MarketingDashboard() {
           <p className="text-[9px] tracking-wider font-bold text-muted-gray uppercase">
             Acquired Accounts
           </p>
-          <p className="text-2xl font-bold text-charcoal mt-2 tracking-tight">
-            {acquiredClients} Closed
+          <p className="text-[19px] xl:text-[21px] font-bold leading-none mt-2 tracking-tight text-charcoal">
+            {displayAcquiredAccounts} Closed
           </p>
-          <div className="text-muted-gray text-xs font-semibold flex items-center gap-1 mt-4">
-            <Layers className="w-3.5 h-3.5 text-brand-teal" />
+          <div className="text-muted-gray text-[9px] font-medium flex items-center gap-1 mt-4">
+            <Layers className="w-3 h-3 text-brand-teal" />
             <span>Reconciled on-ledger clients</span>
           </div>
         </div>
@@ -272,11 +385,11 @@ export default function MarketingDashboard() {
           <p className="text-[9px] tracking-wider font-bold text-muted-gray uppercase">
             Average Acquisition Cost (CAC)
           </p>
-          <p className="text-2xl font-bold text-charcoal mt-2 tracking-tight">
-            ${averageCAC}
+          <p className="text-[19px] xl:text-[21px] font-bold leading-none mt-2 tracking-tight text-charcoal">
+            {displayAvgCac}
           </p>
-          <div className="text-muted-gray text-xs font-semibold flex items-center gap-1 mt-4">
-            <TrendingUp className="w-3.5 h-3.5 text-brand-olive" />
+          <div className="text-muted-gray text-[9px] font-medium flex items-center gap-1 mt-4">
+            <TrendingUp className="w-3 h-3 text-brand-olive" />
             <span>CAC conversion efficiency</span>
           </div>
         </div>
@@ -315,7 +428,7 @@ export default function MarketingDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-warm text-xs text-charcoal">
-                  {filteredClients.map((client) => {
+                  {displayLeads.map((client: any) => {
                     const isEditing = editingClientId === client.id;
                     return (
                       <tr
@@ -324,7 +437,9 @@ export default function MarketingDashboard() {
                       >
                         <td
                           className="px-6 py-3.5 font-bold cursor-pointer text-charcoal hover:text-brand-teal hover:underline transition-colors"
-                          onClick={() => navigate(`/clients/${client.id}`)}
+                          onClick={() =>
+                            navigate(`/clients/${client.code || client.id}`)
+                          }
                         >
                           {client.name}
                         </td>
@@ -332,8 +447,7 @@ export default function MarketingDashboard() {
                           {client.productType}
                         </td>
                         <td className="px-6 py-3.5 font-mono text-[11px] text-muted-gray">
-                          {client.code} •{" "}
-                          {client.ledger?.[0]?.dueDate || "2026-07-21"}
+                          {client.code} • {client.journeyStage}
                         </td>
                         <td className="px-6 py-3.5">
                           {isEditing ? (
@@ -431,7 +545,7 @@ export default function MarketingDashboard() {
                   Campaign History Timeline
                 </h2>
               </div>
-              {role !== "MD / CEO" && (
+              {isMarketing && (
                 <Button
                   variant="primary"
                   onClick={() => setShowAddCampaignModal(true)}
@@ -441,8 +555,8 @@ export default function MarketingDashboard() {
                 </Button>
               )}
             </div>
-            <div className="space-y-4 max-h-[250px] overflow-y-auto pr-1">
-              {filteredCampaigns.map((camp) => (
+            <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
+              {displayCampaigns.map((camp: any) => (
                 <div
                   key={camp.id}
                   className="p-3 border border-border-warm rounded bg-neutral-50/20 text-xs space-y-1"
@@ -459,20 +573,15 @@ export default function MarketingDashboard() {
                       {camp.status}
                     </span>
                   </div>
-                  <p className="text-[10px] text-muted-gray">
-                    Channel: {camp.channel}
+                  <p className="text-[10px] text-muted-gray capitalize">
+                    Channel: {camp.channel} • Staff: {camp.createdBy}
                   </p>
                   <div className="flex justify-between items-center pt-1 border-t border-border-warm/50 mt-1 text-[9px] font-bold text-muted-gray">
                     <span>
-                      Spend: ${camp.spend.toLocaleString()} • Leads:{" "}
-                      {camp.leads}
+                      Spend: {camp.spendFormatted} • Leads: {camp.leads} (Conv:{" "}
+                      {camp.conversions})
                     </span>
-                    <span>
-                      Cost/Lead: $
-                      {(camp.leads > 0 ? camp.spend / camp.leads : 0).toFixed(
-                        2,
-                      )}
-                    </span>
+                    <span>Cost/Lead: {camp.costPerLeadFormatted}</span>
                   </div>
                 </div>
               ))}
@@ -506,17 +615,17 @@ export default function MarketingDashboard() {
               </p>
 
               <div className="space-y-3.5">
-                {filteredClients.length === 0 ? (
+                {displayLeads.length === 0 ? (
                   <p className="text-xs text-muted-gray italic text-center py-8">
                     No leads registered in this time range.
                   </p>
                 ) : (
-                  filteredClients.map((c) => (
+                  displayLeads.map((c: any) => (
                     <div
                       key={c.id}
                       onClick={() => {
                         setShowLeadGenDrawer(false);
-                        navigate(`/clients/${c.id}`);
+                        navigate(`/clients/${c.code || c.id}`);
                       }}
                       className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2.5 cursor-pointer hover:border-brand-teal/40 transition-colors group"
                     >
@@ -643,24 +752,21 @@ export default function MarketingDashboard() {
                 </div>
                 <div>
                   <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
-                    Status
+                    End Date
                   </label>
-                  <select
-                    value={newCampStatus}
-                    onChange={(e) => setNewCampStatus(e.target.value as any)}
+                  <input
+                    type="date"
+                    value={newCampEnd}
+                    onChange={(e) => setNewCampEnd(e.target.value)}
                     className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Planned">Planned</option>
-                  </select>
+                  />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
-                    Amount Spent ($)
+                    Amount Spent (₦)
                   </label>
                   <input
                     type="number"
@@ -668,13 +774,13 @@ export default function MarketingDashboard() {
                     min="0"
                     value={newCampSpend}
                     onChange={(e) => setNewCampSpend(e.target.value)}
-                    placeholder="e.g. 5000"
+                    placeholder="e.g. 500000"
                     className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
                   />
                 </div>
                 <div>
                   <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
-                    Leads Generated
+                    Leads Captured
                   </label>
                   <input
                     type="number"
@@ -682,15 +788,41 @@ export default function MarketingDashboard() {
                     min="0"
                     value={newCampLeads}
                     onChange={(e) => setNewCampLeads(e.target.value)}
-                    placeholder="e.g. 150"
+                    placeholder="e.g. 120"
+                    className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                    Conversions
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newCampConversions}
+                    onChange={(e) => setNewCampConversions(e.target.value)}
+                    placeholder="e.g. 15"
                     className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium"
                   />
                 </div>
               </div>
 
+              <div>
+                <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
+                  Campaign Notes / Strategy
+                </label>
+                <textarea
+                  rows={2}
+                  value={newCampNotes}
+                  onChange={(e) => setNewCampNotes(e.target.value)}
+                  placeholder="Additional campaign details or target demographic notes..."
+                  className="w-full px-3 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium resize-none"
+                />
+              </div>
+
               {parseInt(newCampLeads) > 0 && parseFloat(newCampSpend) >= 0 && (
                 <div className="p-3 bg-neutral-50 rounded border border-border-warm text-center font-bold text-brand-teal text-[10px]">
-                  Estimated Cost Per Lead: $
+                  Estimated Cost Per Lead: ₦
                   {(parseFloat(newCampSpend) / parseInt(newCampLeads)).toFixed(
                     2,
                   )}

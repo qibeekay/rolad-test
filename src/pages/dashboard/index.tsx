@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
-import { useDataStore } from "../../store/dataStore";
+import { useMockStore } from "../../store/mockStore";
+import {
+  useDashboardKpis,
+  useGlobalActivity,
+  useActionItems,
+  useStageDistribution,
+  useDashboardBriefing,
+} from "../../shared/hooks/useLiveQueries";
+import { toNaira } from "../../shared/money";
 import Button from "../../components/Button";
 import KpiCard from "../../components/KpiCard";
 import MdBriefPanel from "../../components/MdBriefPanel";
 import TimeRangePicker from "../../components/TimeRangePicker";
 import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
+import Skeleton from "../../components/Skeleton";
 import {
   TrendingUp,
   AlertCircle,
@@ -37,7 +46,10 @@ export default function Dashboard() {
   const { user } = useAuthStore();
   const role = user?.role || "MD / CEO";
 
-  const { clients, approvals, activities } = useDataStore();
+  const mockStore = useMockStore();
+  const clients = mockStore.clients;
+  const approvals = mockStore.approvals;
+  const activities = mockStore.activities;
 
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
     range: "all",
@@ -63,6 +75,30 @@ export default function Dashboard() {
 
   const isExecutive = isCEO || isAdmin;
 
+  // TanStack Query API calls (enabled based on role)
+  const { data: kpiData, isLoading: isKpisLoading } =
+    useDashboardKpis(!isMarketing);
+  const { data: activityData, isLoading: isActivityLoading } =
+    useGlobalActivity();
+  const { data: stageDistData } = useStageDistribution();
+  const { data: briefingData } = useDashboardBriefing(isCEO);
+
+  // Fetch Action items queries
+  const { data: missingDocsItems, isLoading: isMissingDocsLoading } =
+    useActionItems("missing-documents", isAdmin || isCEO);
+  const { data: csClientsUpdateItems, isLoading: isCsLoading } = useActionItems(
+    "stage-changed",
+    isCS,
+  );
+  const { data: salesUpdateRequiredItems, isLoading: isSalesLoading } =
+    useActionItems("incomplete-records", isSales);
+  const { data: pmAllocationItems, isLoading: isPmLoading } = useActionItems(
+    "allocation-status",
+    isProjectManager,
+  );
+  const { data: marketingAllocationItems, isLoading: isMktLoading } =
+    useActionItems("allocation-status", isMarketing);
+
   // Helper function to filter items by selected time range
   const filterByTime = (dateStr?: string) => {
     if (timeRange.range === "all" || !dateStr) return true;
@@ -87,27 +123,40 @@ export default function Dashboard() {
   };
 
   // Filter clients based on their document upload or ledger transaction timestamps
-  const filteredClients = clients.filter((c) => {
+  const filteredClients = clients.filter((c: any) => {
     if (timeRange.range === "all") return true;
-    const hasMatchingLedger = c.ledger.some((l) => filterByTime(l.dueDate));
-    const hasMatchingDocs = c.documents.some((d) => filterByTime(d.timestamp));
+    const hasMatchingLedger = c.ledger.some((l: any) =>
+      filterByTime(l.dueDate),
+    );
+    const hasMatchingDocs = c.documents.some((d: any) =>
+      filterByTime(d.timestamp),
+    );
     return hasMatchingLedger || hasMatchingDocs;
   });
 
   // Calculate live KPI metrics
-  const activeClientsCount = filteredClients.length;
+  const activeClientsCount = kpiData?.activeClients ?? filteredClients.length;
 
-  const totalPortfolioValue = filteredClients.reduce(
-    (sum, c) => sum + c.paid + c.outstanding,
-    0,
-  );
+  const totalPortfolioValue = kpiData?.portfolioValueKobo
+    ? toNaira(kpiData.portfolioValueKobo)
+    : filteredClients.reduce(
+        (sum: number, c: any) => sum + c.paid + c.outstanding,
+        0,
+      );
 
-  const valueAtRisk = filteredClients.reduce((sum, c) => sum + c.overdue, 0);
+  const valueAtRisk = kpiData?.valueAtRiskKobo
+    ? toNaira(kpiData.valueAtRiskKobo)
+    : filteredClients.reduce((sum: number, c: any) => sum + c.overdue, 0);
 
-  const pendingDocumentsCount = filteredClients.reduce(
-    (sum, c) => sum + c.documents.filter((d) => d.status === "pending").length,
-    0,
-  );
+  const pendingDocumentsCount =
+    kpiData?.pendingDocuments !== null &&
+    kpiData?.pendingDocuments !== undefined
+      ? kpiData.pendingDocuments
+      : filteredClients.reduce(
+          (sum: number, c: any) =>
+            sum + c.documents.filter((d: any) => d.status === "pending").length,
+          0,
+        );
 
   // Group clients by stage for dual pipelines
   const landStages = [
@@ -126,9 +175,42 @@ export default function Dashboard() {
 
   const getClientCountInStage = (stage: string, productType: string) => {
     return filteredClients.filter(
-      (c) => c.journeyStage === stage && c.productType === productType,
+      (c: any) => c.journeyStage === stage && c.productType === productType,
     ).length;
   };
+
+  const apiLandStages = stageDistData?.landProperty;
+  const apiInvestmentStages = stageDistData?.investment;
+
+  const landStagesList =
+    apiLandStages && apiLandStages.length > 0
+      ? [...apiLandStages]
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((s) => ({
+            code: s.stageCode,
+            label: s.stageLabel,
+            count: s.count,
+          }))
+      : landStages.map((stage) => ({
+          code: stage,
+          label: stage,
+          count: getClientCountInStage(stage, "Land & Property"),
+        }));
+
+  const investStagesList =
+    apiInvestmentStages && apiInvestmentStages.length > 0
+      ? [...apiInvestmentStages]
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((s) => ({
+            code: s.stageCode,
+            label: s.stageLabel,
+            count: s.count,
+          }))
+      : investStages.map((stage) => ({
+          code: stage,
+          label: stage,
+          count: getClientCountInStage(stage, "Investment"),
+        }));
 
   // Define headers dynamically for premium personalization
   const dashboardTitle = () => {
@@ -144,10 +226,25 @@ export default function Dashboard() {
 
   // Custom Card 1: Needing Action (Admin)
   // Count clients with missing documents (at least one pending)
-  const adminNeedingActionClients = filteredClients.filter((c) =>
-    c.documents.some((d) => d.status === "pending"),
+  const adminNeedingActionClientsFallback = filteredClients.filter((c: any) =>
+    c.documents.some((d: any) => d.status === "pending"),
   );
-  const adminNeedingActionCount = adminNeedingActionClients.length;
+  const adminNeedingActionCount =
+    missingDocsItems?.count ?? adminNeedingActionClientsFallback.length;
+
+  const adminNeedingActionClients = (
+    missingDocsItems?.data || adminNeedingActionClientsFallback
+  ).map((c: any) => {
+    if (c.clientId) {
+      return {
+        id: c.clientId,
+        code: c.clientCode,
+        name: c.fullName,
+        documents: [{ name: c.detail || "Required Files", status: "pending" }],
+      };
+    }
+    return c;
+  });
 
   // Custom Card 2: Clients Update (Customer Service)
   // Count clients in action/transitional stages who need to be contacted
@@ -158,24 +255,62 @@ export default function Dashboard() {
     "Verification",
     "Maturity",
   ];
-  const csClientsUpdateClients = filteredClients.filter((c) =>
+  const csClientsUpdateClientsFallback = filteredClients.filter((c: any) =>
     actionStages.includes(c.journeyStage),
   );
-  const csClientsUpdateCount = csClientsUpdateClients.length;
+  const csClientsUpdateCount =
+    csClientsUpdateItems?.count ?? csClientsUpdateClientsFallback.length;
+
+  const csClientsUpdateClients = (
+    csClientsUpdateItems?.data || csClientsUpdateClientsFallback
+  ).map((c: any) => {
+    if (c.clientId) {
+      return {
+        id: c.clientId,
+        name: c.fullName,
+        journeyStage: c.stageLabel,
+        phone: c.detail || "Touchpoint Needed",
+        email: c.clientCode,
+      };
+    }
+    return c;
+  });
 
   // Custom Card 3: Update Required (Sales)
   // Filtered to clients they onboarded, count missing biodata, initial stage setup, or overdue payment
   const salesClients = filteredClients.filter(
-    (c) => c.closureAgent === user?.name,
+    (c: any) => c.closureAgent === user?.name,
   );
-  const salesUpdateRequiredClients = salesClients.filter((c) => {
+  const salesUpdateRequiredClientsFallback = salesClients.filter((c: any) => {
     const missingBiodata = !c.phone || !c.email || !c.address;
     const initialSetup = c.journeyStage === "Subscription Form";
     const overduePayment =
       c.paymentStatus === "Late" || c.paymentStatus === "Missed";
     return missingBiodata || initialSetup || overduePayment;
   });
-  const salesUpdateRequiredCount = salesUpdateRequiredClients.length;
+  const salesUpdateRequiredCount =
+    salesUpdateRequiredItems?.count ??
+    salesUpdateRequiredClientsFallback.length;
+
+  const salesUpdateRequiredClients = (
+    salesUpdateRequiredItems?.data || salesUpdateRequiredClientsFallback
+  ).map((c: any) => {
+    if (c.clientId) {
+      return {
+        id: c.clientId,
+        name: c.fullName,
+        phone: "123",
+        email: "a@b.com",
+        address: "123",
+        journeyStage: c.stageLabel,
+        paymentStatus: c.detail?.toLowerCase().includes("overdue")
+          ? "Late"
+          : "Outstanding",
+        customReason: c.detail,
+      };
+    }
+    return c;
+  });
 
   // Custom Card 4: Allocation Status (Project & Marketing)
   // Count clients ready or pending allocation
@@ -187,26 +322,117 @@ export default function Dashboard() {
     );
   };
 
-  const baseAllocationClients = filteredClients.filter((c) => {
+  const baseAllocationClients = filteredClients.filter((c: any) => {
     const isAllocationStage =
       c.journeyStage === "Awaiting Allocation" ||
       c.journeyStage === "Allocation";
     const hasPendingAllocationDoc = c.documents.some(
-      (d) =>
+      (d: any) =>
         d.name.toLowerCase().includes("allocation") && d.status === "pending",
     );
     return isAllocationStage || hasPendingAllocationDoc;
   });
 
-  const projectAllocationClients = baseAllocationClients;
-  const projectAllocationCount = projectAllocationClients.length;
+  const projectAllocationClientsFallback = baseAllocationClients;
+  const projectAllocationCount =
+    pmAllocationItems?.count ?? projectAllocationClientsFallback.length;
 
-  const marketingAllocationClients =
+  const projectAllocationClients = (
+    pmAllocationItems?.data || projectAllocationClientsFallback
+  ).map((c: any) => {
+    if (c.clientId) {
+      return {
+        id: c.clientId,
+        code: c.clientCode,
+        name: c.fullName,
+        journeyStage: c.stageLabel,
+      };
+    }
+    return c;
+  });
+
+  const marketingAllocationClientsFallback =
     baseAllocationClients.filter(isLeadFromMarketing);
-  const marketingAllocationCount = marketingAllocationClients.length;
+  const marketingAllocationCount =
+    marketingAllocationItems?.count ??
+    marketingAllocationClientsFallback.length;
+
+  const marketingAllocationClients = (
+    marketingAllocationItems?.data || marketingAllocationClientsFallback
+  ).map((c: any) => {
+    if (c.clientId) {
+      return {
+        id: c.clientId,
+        code: c.clientCode,
+        name: c.fullName,
+        campaignDetails: c.detail || "Marketing Campaign",
+        journeyStage: c.stageLabel,
+      };
+    }
+    return c;
+  });
+
+  const rawActivityList =
+    activityData?.data || (Array.isArray(activityData) ? activityData : null);
+
+  const displayActivities = rawActivityList
+    ? rawActivityList.map((item: any) => {
+        let message = "";
+        const meta = item.metadata || {};
+        switch (item.action) {
+          case "client.created":
+            message = `Created client record ${meta.code || ""}`.trim();
+            break;
+          case "client.updated":
+            message =
+              `Updated client profile ${meta.fields ? `(${meta.fields.join(", ")})` : ""}`.trim();
+            break;
+          case "payment.logged":
+            message =
+              `Logged payment ${meta.reason ? `"${meta.reason}" ` : ""}${meta.installment ? `(Installment #${meta.installment})` : ""}`.trim();
+            break;
+          case "project.updated":
+            message =
+              `Updated project tracking ${meta.note ? `"${meta.note}"` : ""}`.trim();
+            break;
+          case "document.filed":
+            message =
+              meta.action === "voided"
+                ? `Voided document ${meta.docName || ""} (${meta.reason || "Invalid upload"})`.trim()
+                : `Filed document: ${meta.docName || meta.doc || "Verification document"}`;
+            break;
+          case "auth.login":
+            message = "Staff logged into operations portal";
+            break;
+          case "approval.submitted":
+            message = `Submitted ${meta.type ? meta.type.replace(/_/g, " ") : "approval"} request`;
+            break;
+          default:
+            message = `${item.action.replace(".", " ")}`;
+        }
+
+        const dateObj = new Date(item.createdAt);
+        const dateStr = !isNaN(dateObj.getTime())
+          ? dateObj.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : item.createdAt;
+
+        return {
+          id: item.id,
+          message,
+          operator: item.actorStaffName || "Staff Member",
+          timestamp: dateStr,
+          rawItem: item,
+        };
+      })
+    : activities;
 
   // Filter activities dynamically based on role rules
-  const filteredActivities = activities.filter((act) => {
+  const filteredActivities = displayActivities.filter((act: any) => {
     if (!filterByTime(act.timestamp)) return false;
 
     // CEO & Accounts: Show all activities
@@ -258,22 +484,22 @@ export default function Dashboard() {
     // Sales: Filtered to clients they onboarded only
     if (isSales) {
       const myClientNames = clients
-        .filter((c) => c.closureAgent === user?.name)
-        .map((c) => c.name.toLowerCase());
+        .filter((c: any) => c.closureAgent === user?.name)
+        .map((c: any) => c.name.toLowerCase());
       const myClientCodes = clients
-        .filter((c) => c.closureAgent === user?.name)
-        .map((c) => c.code.toLowerCase());
+        .filter((c: any) => c.closureAgent === user?.name)
+        .map((c: any) => c.code.toLowerCase());
 
       const isMyClient =
-        myClientNames.some((name) => msgLower.includes(name)) ||
-        myClientCodes.some((code) => msgLower.includes(code));
+        myClientNames.some((name: string) => msgLower.includes(name)) ||
+        myClientCodes.some((code: string) => msgLower.includes(code));
       return isMyClient || operatorLower === user?.name?.toLowerCase();
     }
 
     // Project Manager: Filtered to specific clients they closed (or with projects), payment, allocation, construction
     if (isProjectManager) {
       const managesClient = clients.some(
-        (c) =>
+        (c: any) =>
           (c.closureAgent === user?.name || (c.lands && c.lands.length > 0)) &&
           (msgLower.includes(c.name.toLowerCase()) ||
             msgLower.includes(c.code.toLowerCase())),
@@ -308,7 +534,7 @@ export default function Dashboard() {
     // Marketing Officer: Filtered to leads they brought in, payment, allocation, construction
     if (isMarketing) {
       const isMyLead = clients.some(
-        (c) =>
+        (c: any) =>
           isLeadFromMarketing(c) &&
           (msgLower.includes(c.name.toLowerCase()) ||
             msgLower.includes(c.code.toLowerCase())),
@@ -375,7 +601,13 @@ export default function Dashboard() {
         {/* All Roles show Active Portfolio Clients */}
         <KpiCard
           title="Active Portfolio Clients"
-          value={activeClientsCount}
+          value={
+            isKpisLoading ? (
+              <Skeleton className="h-7 w-20" />
+            ) : (
+              activeClientsCount
+            )
+          }
           subtext="On-ledger directories"
           icon={<Users className="w-5 h-5" />}
         />
@@ -385,13 +617,25 @@ export default function Dashboard() {
           <>
             <KpiCard
               title="Gross Portfolio Value"
-              value={"₦" + totalPortfolioValue.toLocaleString()}
+              value={
+                isKpisLoading ? (
+                  <Skeleton className="h-7 w-28" />
+                ) : (
+                  "₦" + totalPortfolioValue.toLocaleString()
+                )
+              }
               subtext="Reconciled capital targets"
               icon={<DollarSign className="w-5 h-5" />}
             />
             <KpiCard
               title="Value at Risk"
-              value={"₦" + valueAtRisk.toLocaleString()}
+              value={
+                isKpisLoading ? (
+                  <Skeleton className="h-7 w-28" />
+                ) : (
+                  "₦" + valueAtRisk.toLocaleString()
+                )
+              }
               subtext="Overdue collections risk"
               icon={<AlertCircle className="w-5 h-5 text-[#d64550]" />}
               variant="risk"
@@ -403,7 +647,13 @@ export default function Dashboard() {
         {(isCEO || isAccountsLead || isAdmin) && (
           <KpiCard
             title="Pending Documents Checklist"
-            value={pendingDocumentsCount}
+            value={
+              isKpisLoading ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                pendingDocumentsCount
+              )
+            }
             subtext="Required for escrow release"
             icon={<Clock className="w-5 h-5" />}
             isProminent={isAdmin} // Prominent card style for Admin!
@@ -414,7 +664,13 @@ export default function Dashboard() {
         {isAdmin && (
           <KpiCard
             title="Needing Action"
-            value={adminNeedingActionCount}
+            value={
+              isMissingDocsLoading ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                adminNeedingActionCount
+              )
+            }
             subtext="Records with missing files"
             icon={<AlertTriangle className="w-5 h-5 text-[#d98b2b]" />}
             variant="warning"
@@ -426,7 +682,13 @@ export default function Dashboard() {
         {isCS && (
           <KpiCard
             title="Clients Update"
-            value={csClientsUpdateCount}
+            value={
+              isCsLoading ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                csClientsUpdateCount
+              )
+            }
             subtext="Stage changes requiring contact"
             icon={<PhoneCall className="w-5 h-5 text-brand-teal" />}
             onClick={() => setActiveModal("cs-clients-update")}
@@ -437,7 +699,13 @@ export default function Dashboard() {
         {isSales && (
           <KpiCard
             title="Update Required"
-            value={salesUpdateRequiredCount}
+            value={
+              isSalesLoading ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                salesUpdateRequiredCount
+              )
+            }
             subtext="Missing data/action items"
             icon={<FileWarning className="w-5 h-5 text-[#d64550]" />}
             variant="risk"
@@ -449,7 +717,13 @@ export default function Dashboard() {
         {isProjectManager && (
           <KpiCard
             title="Allocation Status"
-            value={projectAllocationCount}
+            value={
+              isPmLoading ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                projectAllocationCount
+              )
+            }
             subtext="Ready or pending allocation"
             icon={<MapPin className="w-5 h-5 text-brand-teal" />}
             onClick={() => setActiveModal("project-allocation")}
@@ -460,7 +734,13 @@ export default function Dashboard() {
         {isMarketing && (
           <KpiCard
             title="Allocation Status"
-            value={marketingAllocationCount}
+            value={
+              isMktLoading ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                marketingAllocationCount
+              )
+            }
             subtext="My leads pending allocation"
             icon={<MapPin className="w-5 h-5 text-brand-teal" />}
             onClick={() => setActiveModal("marketing-allocation")}
@@ -472,7 +752,7 @@ export default function Dashboard() {
 
       {/* Main Grid: Pipelines and Activity Stream */}
       <div
-        className={`grid grid-cols-1 ${isCEO || isAccountsLead || isCS || isSales ? "lg:grid-cols-3" : "lg:grid-cols-1"} gap-8`}
+        className={`grid grid-cols-1 ${isCEO || isAccountsLead || isCS || isSales ? "lg:grid-cols-3" : "lg:grid-cols-1"} gap-8 items-start`}
       >
         {/* Pipeline Distribution Charting - Keep for CEO, Accounts, CS, and Sales */}
         {(isCEO || isAccountsLead || isCS || isSales) && (
@@ -491,63 +771,54 @@ export default function Dashboard() {
               {/* 1. Land & Property Pipeline */}
               <div className="space-y-3.5">
                 <h3 className="text-[10px] font-extrabold text-brand-teal uppercase tracking-wider">
-                  Land & Property Pipeline (4 Stages)
+                  Land & Property Pipeline
                 </h3>
                 <div className="grid grid-cols-4 gap-2 text-center text-[10px] font-bold">
-                  {landStages.map((stage) => {
-                    const count = getClientCountInStage(
-                      stage,
-                      "Land & Property",
-                    );
-                    return (
-                      <div
-                        key={stage}
-                        className="p-3.5 bg-neutral-50 border border-border-warm/80 rounded flex flex-col justify-between h-20"
+                  {landStagesList.map((stage) => (
+                    <div
+                      key={stage.code}
+                      className="p-3.5 bg-neutral-50 border border-border-warm/80 rounded flex flex-col justify-between h-20"
+                    >
+                      <span
+                        className="text-[8px] text-muted-gray uppercase truncate tracking-wide"
+                        title={stage.label}
                       >
-                        <span
-                          className="text-[8px] text-muted-gray uppercase truncate tracking-wide"
-                          title={stage}
-                        >
-                          {stage}
-                        </span>
-                        <span
-                          className={`text-lg font-extrabold mt-1 ${count > 0 ? "text-brand-teal animate-pulse" : "text-muted-gray/30"}`}
-                        >
-                          {count}
-                        </span>
-                      </div>
-                    );
-                  })}
+                        {stage.label}
+                      </span>
+                      <span
+                        className={`text-lg font-extrabold mt-1 ${stage.count > 0 ? "text-brand-teal animate-pulse" : "text-muted-gray/30"}`}
+                      >
+                        {stage.count}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
               {/* 2. Investment Pipeline */}
               <div className="space-y-3.5 pt-2">
                 <h3 className="text-[10px] font-extrabold text-brand-teal uppercase tracking-wider">
-                  Investment Pipeline (5 Stages)
+                  Investment Pipeline
                 </h3>
                 <div className="grid grid-cols-5 gap-2 text-center text-[10px] font-bold">
-                  {investStages.map((stage) => {
-                    const count = getClientCountInStage(stage, "Investment");
-                    return (
-                      <div
-                        key={stage}
-                        className="p-3.5 bg-neutral-50 border border-border-warm/80 rounded flex flex-col justify-between h-20"
+                  {investStagesList.map((stage) => (
+                    <div
+                      key={stage.code}
+                      className="p-3.5 bg-neutral-50 border border-border-warm/80 rounded flex flex-col justify-between h-20"
+                    >
+                      <span
+                        className="text-[8px] text-muted-gray uppercase truncate tracking-wide"
+                        title={stage.label}
                       >
-                        <span
-                          className="text-[8px] text-muted-gray uppercase truncate tracking-wide"
-                          title={stage}
-                        >
-                          {stage}
-                        </span>
-                        <span
-                          className={`text-lg font-extrabold mt-1 ${count > 0 ? "text-brand-teal animate-pulse" : "text-muted-gray/30"}`}
-                        >
-                          {count}
-                        </span>
-                      </div>
-                    );
-                  })}
+                        {stage.label}
+                      </span>
+                      <span
+                        className={`text-lg font-extrabold mt-1 ${stage.count > 0 ? "text-brand-teal animate-pulse" : "text-muted-gray/30"}`}
+                      >
+                        {stage.count}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -567,12 +838,22 @@ export default function Dashboard() {
             </div>
 
             <div className="space-y-4 max-h-[380px] overflow-y-auto pr-1">
-              {filteredActivities.length === 0 ? (
+              {isActivityLoading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-1.5 border-l-2 border-brand-teal/20 pl-3"
+                  >
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-1/3" />
+                  </div>
+                ))
+              ) : filteredActivities.length === 0 ? (
                 <p className="text-xs text-muted-gray italic text-center py-8">
                   No activities recorded in this time range.
                 </p>
               ) : (
-                filteredActivities.map((act) => (
+                filteredActivities.map((act: any) => (
                   <div
                     key={act.id}
                     className="text-xs space-y-1 border-l-2 border-brand-teal/20 pl-3"
@@ -653,7 +934,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {adminNeedingActionClients.map((c) => (
+                        {adminNeedingActionClients.map((c: any) => (
                           <tr
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"
@@ -678,8 +959,8 @@ export default function Dashboard() {
                             </td>
                             <td className="py-3 text-status-missed font-medium">
                               {c.documents
-                                .filter((d) => d.status === "pending")
-                                .map((d) => d.name)
+                                .filter((d: any) => d.status === "pending")
+                                .map((d: any) => d.name)
                                 .join(", ")}
                             </td>
                             <td className="py-3 text-right">
@@ -722,7 +1003,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {csClientsUpdateClients.map((c) => (
+                        {csClientsUpdateClients.map((c: any) => (
                           <tr
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"
@@ -789,7 +1070,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {salesUpdateRequiredClients.map((c) => {
+                        {salesUpdateRequiredClients.map((c: any) => {
                           const missingBiodata =
                             !c.phone || !c.email || !c.address;
                           const initialSetup =
@@ -798,13 +1079,15 @@ export default function Dashboard() {
                             c.paymentStatus === "Late" ||
                             c.paymentStatus === "Missed";
 
-                          let reason = "";
-                          if (missingBiodata)
-                            reason = "Missing contact/address";
-                          else if (initialSetup)
-                            reason = "Initial intake stage setup";
-                          else if (overduePayment)
-                            reason = `Overdue payments (${c.paymentStatus})`;
+                          let reason = c.customReason || "";
+                          if (!reason) {
+                            if (missingBiodata)
+                              reason = "Missing contact/address";
+                            else if (initialSetup)
+                              reason = "Initial intake stage setup";
+                            else if (overduePayment)
+                              reason = `Overdue payments (${c.paymentStatus})`;
+                          }
 
                           return (
                             <tr
@@ -871,7 +1154,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {projectAllocationClients.map((c) => (
+                        {projectAllocationClients.map((c: any) => (
                           <tr
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"
@@ -925,7 +1208,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {marketingAllocationClients.map((c) => (
+                        {marketingAllocationClients.map((c: any) => (
                           <tr
                             key={c.id}
                             className="border-b border-border-warm/50 hover:bg-neutral-50/50"

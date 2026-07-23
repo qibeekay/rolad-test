@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
-import { useDataStore } from "../../store/dataStore";
+import { useMockStore } from "../../store/mockStore";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import { toast } from "../../utils/toast";
+import { useProjects } from "../../shared/hooks/useLiveQueries";
 import {
   Compass,
   MapPin,
@@ -30,9 +31,44 @@ export default function Projects() {
     actionApprovalRequest,
     updateProjectMilestone,
     logActivity,
-  } = useDataStore();
+  } = useMockStore();
 
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
+  const { data: projectsApiData } = useProjects();
+
+  const rawProjectsList = projectsApiData?.data;
+  const activeProjects =
+    rawProjectsList && rawProjectsList.length > 0
+      ? rawProjectsList.map((p: any) => ({
+          id: p.id,
+          clientId: p.clientId,
+          clientCode: p.clientCode,
+          clientName: p.clientName,
+          landName: p.location
+            ? `${p.location}${p.plot ? ` — ${p.plot}` : ""}`
+            : p.landName || p.plot || "Land Development Plot",
+          estateLabel: p.clientName
+            ? `Client: ${p.clientName} (${p.clientCode || "CLIENT"})`
+            : p.location || p.estateLabel,
+          coordinates: p.plot || p.coordinates,
+          architectural: p.architectural || "pending",
+          structural: p.structural || "pending",
+          civil: p.civil || "pending",
+          latestUpdateNote: p.latestUpdateNote,
+          latestUpdateAt: p.latestUpdateAt,
+          isComplete: p.isComplete,
+        }))
+      : projects;
+
+  useEffect(() => {
+    if (activeProjects.length > 0) {
+      const exists = activeProjects.some((p: any) => p.id === selectedProject);
+      if (!selectedProject || !exists) {
+        setSelectedProject(activeProjects[0].id);
+      }
+    }
+  }, [activeProjects, selectedProject]);
+
   const [editingMilestone, setEditingMilestone] = useState<
     "architectural" | "structural" | "civil" | null
   >(null);
@@ -76,7 +112,7 @@ export default function Projects() {
     updateProjectMilestone(selectedProject, editingMilestone, milestoneStatus);
 
     const projName =
-      projects.find((p) => p.id === selectedProject)?.landName || "Project";
+      activeProjects.find((p: any) => p.id === selectedProject)?.landName || "Project";
     toast.success(
       `Milestone "${editingMilestone}" updated to "${milestoneStatus}"`,
     );
@@ -102,7 +138,7 @@ export default function Projects() {
         </div>
       </div>
       {/* Projects list */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
         <div className="bg-white border border-border-warm rounded-lg p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-border-warm/60">
             <ClipboardList className="w-5 h-5 text-brand-teal" />
@@ -112,7 +148,7 @@ export default function Projects() {
           </div>
 
           <div className="space-y-4">
-            {projects.map((project) => (
+            {activeProjects.map((project: any) => (
               <div
                 key={project.id}
                 onClick={() => setSelectedProject(project.id)}
@@ -228,7 +264,14 @@ export default function Projects() {
 
             {selectedProject ? (
               (() => {
-                const project = projects.find((p) => p.id === selectedProject)!;
+                const project = (activeProjects.find((p: any) => p.id === selectedProject) || activeProjects[0]) as any;
+                if (!project) {
+                  return (
+                    <div className="text-center py-20 text-muted-gray text-xs font-semibold">
+                      Select an active land development project to view milestone controls.
+                    </div>
+                  );
+                }
                 return (
                   <div className="space-y-6">
                     <div>
@@ -322,12 +365,12 @@ export default function Projects() {
                                 ? "Vehicle Fuel Request"
                                 : "Payment Confirmation Request",
                             );
-                            const currentProj = projects.find(
-                              (p) => p.id === selectedProject,
+                            const currentProj = activeProjects.find(
+                              (p: any) => p.id === selectedProject,
                             );
-                            const activeSubscribers = clients.filter((c) =>
+                            const activeSubscribers = clients.filter((c: any) =>
                               c.lands?.some(
-                                (l) => l.name === currentProj?.landName,
+                                (l: any) => l.name === currentProj?.landName,
                               ),
                             );
                             setTargetClientCode(
@@ -441,14 +484,15 @@ export default function Projects() {
       {showActionRequestModal &&
         selectedProject &&
         (() => {
-          const currentProj = projects.find((p) => p.id === selectedProject)!;
-          const activeSubscribers = clients.filter((c) =>
-            c.lands?.some((l) => l.name === currentProj.landName),
+          const currentProj = (activeProjects.find((p: any) => p.id === selectedProject) || activeProjects[0]) as any;
+          if (!currentProj) return null;
+          const activeSubscribers = clients.filter((c: any) =>
+            c.lands?.some((l: any) => l.name === currentProj.landName),
           );
           const projectApprovals = approvals.filter(
-            (app) =>
+            (app: any) =>
               app.clientCode &&
-              activeSubscribers.some((sub) => sub.code === app.clientCode),
+              activeSubscribers.some((sub: any) => sub.code === app.clientCode),
           );
 
           // targetClientCode state is lifted to the parent component level
@@ -511,7 +555,7 @@ export default function Projects() {
                         No active requests logged for this project.
                       </p>
                     ) : (
-                      projectApprovals.map((app) => (
+                      projectApprovals.map((app: any) => (
                         <div
                           key={app.id}
                           className="p-3 border border-border-warm rounded bg-neutral-50/40 space-y-1"
@@ -583,7 +627,7 @@ export default function Projects() {
                       <Select
                         options={
                           activeSubscribers.length > 0
-                            ? activeSubscribers.map((sub) => ({
+                            ? activeSubscribers.map((sub: any) => ({
                                 value: sub.code,
                                 label: `${sub.name} (${sub.code})`,
                               }))
@@ -707,10 +751,28 @@ export default function Projects() {
       {showSubscribersModal &&
         selectedProject &&
         (() => {
-          const currentProj = projects.find((p) => p.id === selectedProject)!;
-          const activeSubscribers = clients.filter((c) =>
-            c.lands?.some((l) => l.name === currentProj.landName),
+          const currentProj = (activeProjects.find((p: any) => p.id === selectedProject) || activeProjects[0]) as any;
+          if (!currentProj) return null;
+          const matchedClients = clients.filter((c: any) =>
+            c.id === currentProj.clientId ||
+            c.code === currentProj.clientCode ||
+            c.fullName === currentProj.clientName ||
+            c.lands?.some((l: any) => l.name === currentProj.landName || (currentProj.estateLabel && currentProj.estateLabel.includes(l.name)))
           );
+
+          const activeSubscribers = matchedClients.length > 0
+            ? matchedClients
+            : currentProj.clientName
+              ? [{
+                  id: currentProj.clientId || currentProj.id,
+                  name: currentProj.clientName,
+                  code: currentProj.clientCode || "GENERAL",
+                  journeyStage: currentProj.civil === "completed" ? "Upcoming Handover" : "Awaiting Allocation",
+                  phone: "+234 800 000 0000",
+                  email: `${currentProj.clientName.toLowerCase().replace(/\s+/g, ".")}@example.com`,
+                  plot: currentProj.coordinates,
+                }]
+              : [];
 
           return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4">
@@ -728,8 +790,7 @@ export default function Projects() {
                   </h3>
                 </div>
                 <p className="text-[10px] text-muted-gray leading-normal mb-4">
-                  Showing active accounts holding title or allocations for the
-                  plot:{" "}
+                  Showing active accounts holding title or allocations for:{" "}
                   <strong className="text-charcoal">
                     {currentProj.landName}
                   </strong>
@@ -741,29 +802,34 @@ export default function Projects() {
                       No active client subscriptions mapped to this land.
                     </p>
                   ) : (
-                    activeSubscribers.map((c) => (
+                    activeSubscribers.map((c: any) => (
                       <div
                         key={c.id}
                         className="p-3.5 border border-border-warm rounded-lg bg-neutral-50/20 flex justify-between items-center group text-left"
                       >
                         <div className="space-y-1">
                           <p className="font-bold text-charcoal text-sm">
-                            {c.name}
+                            {c.name || c.fullName}
                           </p>
                           <p className="text-[10px] text-muted-gray">
                             Code: <span className="font-mono">{c.code}</span> •
                             Stage: {c.journeyStage}
                           </p>
                           <p className="text-[10px] text-muted-gray">
-                            Phone: {c.phone} • Email: {c.email}
+                            Location: {currentProj.estateLabel} • {currentProj.coordinates}
                           </p>
+                          {currentProj.latestUpdateNote && (
+                            <p className="text-[10px] text-brand-teal font-medium">
+                              Note: {currentProj.latestUpdateNote}
+                            </p>
+                          )}
                         </div>
                         <button
                           onClick={() => {
                             setShowSubscribersModal(false);
                             navigate(`/clients/${c.id}`);
                           }}
-                          className="px-3 py-1.5 bg-brand-teal text-white rounded text-[10px] font-bold hover:bg-brand-teal/95 cursor-pointer flex items-center gap-1 transition-colors self-center"
+                          className="px-3 py-1.5 bg-brand-teal text-white rounded text-[10px] font-bold hover:bg-brand-teal/95 cursor-pointer flex items-center gap-1 transition-colors self-center shrink-0"
                         >
                           <span>Profile</span>
                           <ArrowRight className="w-3 h-3" />

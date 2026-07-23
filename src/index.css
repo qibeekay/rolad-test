@@ -16,6 +16,14 @@
   --color-status-late: #d98b2b;
   --color-status-missed: #d64550;
 
+  /* breakpoints */
+  --breakpoint-xs: 350px;
+  --breakpoint-sm: 480px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 976px;
+  --breakpoint-mlg: 1100px;
+  --breakpoint-xl: 1440px;
+
   --font-serif:
     "Libre Caslon Text", Georgia, Cambria, "Times New Roman", Times, serif;
   --font-sans:

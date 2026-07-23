@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Sparkles, Eye, Download, Send, X } from "lucide-react";
 import Button from "./Button";
 import Select from "./Select";
-import { type Client, type ApprovalItem } from "../store/dataStore";
+import { type Client, type ApprovalItem } from "../store/mockStore";
+import { useDashboardBriefing } from "../shared/hooks/useLiveQueries";
 import { toast } from "../utils/toast";
 import { useAuthStore } from "../store/authStore";
 
@@ -17,6 +18,13 @@ export default function MdBriefPanel({
 }: MdBriefPanelProps) {
   const [showDrawer, setShowDrawer] = useState(false);
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
+  
+  const { user } = useAuthStore();
+  const role = user?.role || "MD / CEO";
+  const isMd = role === "MD / CEO";
+  const isAdmin = role === "Administrator";
+  
+  const { data: serverBriefing } = useDashboardBriefing(isMd);
 
   // Timeframe states for the brief
   const [briefRange, setBriefRange] = useState<string>("this-week");
@@ -89,6 +97,10 @@ export default function MdBriefPanel({
 
   const lateClients = briefClients.filter(
     (c) => c.paymentStatus === "Late" || c.paymentStatus === "Missed",
+  );
+
+  const pendingDocsList = briefClients.flatMap((c) =>
+    c.documents.filter((d) => d.status === "pending"),
   );
 
   // Format currency into Naira to match local Nigerian brand context
@@ -256,21 +268,15 @@ OPERATIONAL HIGHLIGHTS:
       )}
 
       {/* Greeting message */}
-      {(() => {
-        const { user } = useAuthStore();
-        const role = user?.role || "MD / CEO";
-        return (
-          <p className="text-xs text-charcoal font-medium relative z-10">
-            Good morning,{" "}
-            {role === "Administrator" ? "Administrator" : "Executive Suite"}.
-            Here is your synthesized Morning Brief for{" "}
-            <span className="text-brand-teal font-bold">
-              {getDisplayRangeText()}
-            </span>
-            .
-          </p>
-        );
-      })()}
+      <p className="text-xs text-charcoal font-medium relative z-10">
+        Good morning,{" "}
+        {role === "Administrator" ? "Administrator" : "Executive Suite"}.
+        Here is your synthesized Morning Brief for{" "}
+        <span className="text-brand-teal font-bold">
+          {getDisplayRangeText()}
+        </span>
+        .
+      </p>
 
       {/* Divider */}
       <div className="border-t border-brand-teal/15" />
@@ -334,12 +340,7 @@ OPERATIONAL HIGHLIGHTS:
               <X className="w-5 h-5" />
             </button>
 
-            {(() => {
-              const { user } = useAuthStore();
-              const role = user?.role || "MD / CEO";
-              const isAdmin = role === "Administrator";
-              return (
-                <div className="space-y-6 flex-1 overflow-y-auto pr-1 text-left">
+            <div className="space-y-6 flex-1 overflow-y-auto pr-1 text-left">
                   <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
                     <Sparkles className="w-5 h-5 text-brand-teal" />
                     <h3 className="font-serif text-lg font-bold text-brand-teal">
@@ -420,16 +421,11 @@ OPERATIONAL HIGHLIGHTS:
                         AI Context Summary Synthesis
                       </span>
                       <p className="text-muted-gray italic">
-                        "Weekly metrics suggest stable operational flow. Early
-                        verification on Emaar construction blocks is recommended
-                        to avoid logistics bottlenecks. Accounts Lead Ngozi Eze
-                        reports collections are on track."
+                        {serverBriefing?.body ? serverBriefing.body : '"Weekly metrics suggest stable operational flow. Early verification on Emaar construction blocks is recommended to avoid logistics bottlenecks. Accounts Lead Ngozi Eze reports collections are on track."'}
                       </p>
                     </div>
                   </div>
                 </div>
-              );
-            })()}
 
             <div className="flex justify-end gap-3 pt-6 border-t border-border-warm mt-8">
               <Button

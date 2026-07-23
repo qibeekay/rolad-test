@@ -2,17 +2,24 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import {
-  useDataStore,
+  useMockStore,
   type Client,
   type CommissionItem,
   type RoiItem,
-} from "../../store/dataStore";
+} from "../../store/mockStore";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import KpiCard from "../../components/KpiCard";
 import TimeRangePicker from "../../components/TimeRangePicker";
 import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
 import { toast } from "../../utils/toast";
+import {
+  useAccountsKpis,
+  useAccountsCommissions,
+  useAccountsRoiPayouts,
+} from "../../shared/hooks/useLiveQueries";
+import { toNaira } from "../../shared/money";
+import Skeleton from "../../components/Skeleton";
 import {
   TrendingUp,
   AlertCircle,
@@ -47,7 +54,13 @@ export default function Accounts() {
     logRoi,
     actionCommission,
     updateClientStage,
-  } = useDataStore();
+  } = useMockStore();
+
+  const { data: accountsKpis, isLoading: isKpisLoading } = useAccountsKpis();
+  const { data: commissionsData, isLoading: isCommissionsLoading } =
+    useAccountsCommissions();
+  const { data: roiPayoutsData, isLoading: isRoiLoading } =
+    useAccountsRoiPayouts();
 
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
     range: "all",
@@ -127,45 +140,132 @@ export default function Accounts() {
   };
 
   // Filter dataset
-  const filteredClients = clients.filter((c) => {
+  const filteredClients = clients.filter((c: any) => {
     if (timeRange.range === "all") return true;
     return (
-      c.ledger.some((l) => filterByTime(l.dueDate)) ||
-      c.documents.some((d) => filterByTime(d.timestamp))
+      c.ledger.some((l: any) => filterByTime(l.dueDate)) ||
+      c.documents.some((d: any) => filterByTime(d.timestamp))
     );
   });
 
   const subscriptionClients = clients.filter(
-    (c) => c.productType === "Investment",
+    (c: any) => c.productType === "Investment",
   );
 
-  const filteredCommissions = commissions.filter((c) => filterByTime(c.date));
-  const filteredRois = rois.filter((r) => filterByTime(r.date));
+  const liveCommissions = (commissionsData?.data || commissions).map(
+    (comm: any) => {
+      if (comm.commissionAmountKobo) {
+        return {
+          id: comm.id,
+          clientId: comm.clientId,
+          clientCode: comm.clientCode,
+          clientName: comm.clientName,
+          amount: toNaira(comm.commissionAmountKobo),
+          status:
+            comm.status === "paid"
+              ? "Paid"
+              : comm.status === "approved"
+                ? "Approved"
+                : "Pending",
+          details: `Closure Agent: ${comm.closureAgentName || "Unknown"}. Contract value: ₦${toNaira(comm.contractAmountKobo).toLocaleString()}`,
+          date: comm.createdAt ? comm.createdAt.split("T")[0] : "2026-07-20",
+        };
+      }
+      return comm;
+    },
+  );
+
+  const liveRois = (roiPayoutsData?.data || rois).map(
+    (roi: any, idx: number) => {
+      if (roi.roiAmountKobo) {
+        return {
+          id: roi.clientId + "-" + idx,
+          clientId: roi.clientId,
+          clientName: roi.clientName,
+          amount: toNaira(roi.roiAmountKobo),
+          details: `ROI installment payout for ${roi.clientCode || "Investment"}. Contract value: ₦${toNaira(roi.contractAmountKobo).toLocaleString()}`,
+          status: roi.status,
+          date: roi.dueDate || "2026-07-21",
+        };
+      }
+      return roi;
+    },
+  );
+
+  const filteredCommissions = liveCommissions.filter((c: any) =>
+    filterByTime(c.date),
+  );
+  const filteredRois = liveRois.filter((r: any) => filterByTime(r.date));
 
   // Calculations
-  const totalPaid = filteredClients.reduce((sum, c) => sum + c.paid, 0);
-  const totalOutstanding = filteredClients.reduce(
-    (sum, c) => sum + c.outstanding,
+  const totalPaid = filteredClients.reduce(
+    (sum: number, c: any) => sum + c.paid,
     0,
   );
-  const totalOverdue = filteredClients.reduce((sum, c) => sum + c.overdue, 0);
+  const totalOutstanding = filteredClients.reduce(
+    (sum: number, c: any) => sum + c.outstanding,
+    0,
+  );
+  const totalOverdue = filteredClients.reduce(
+    (sum: number, c: any) => sum + c.overdue,
+    0,
+  );
 
   // 5 Custom KPI Calculations
-  const pipelineDues = filteredClients.reduce((sum, c) => sum + c.overdue, 0);
-  const totalRevenueCollected = filteredClients.reduce(
-    (sum, c) => sum + c.paid,
+  let pipelineDues = filteredClients.reduce(
+    (sum: number, c: any) => sum + c.overdue,
     0,
   );
-  const outstandingPayment = filteredClients.reduce(
-    (sum, c) => sum + c.outstanding,
+  let totalRevenueCollected = filteredClients.reduce(
+    (sum: number, c: any) => sum + c.paid,
     0,
   );
-  const outstandingCommission = commissions
-    .filter((comm) => comm.status !== "Paid")
-    .reduce((sum, comm) => sum + comm.amount, 0);
-  const dueInvestment = filteredClients
-    .filter((c) => c.productType === "Investment")
-    .reduce((sum, c) => sum + c.outstanding, 0);
+  let outstandingPayment = filteredClients.reduce(
+    (sum: number, c: any) => sum + c.outstanding,
+    0,
+  );
+  let outstandingCommission = commissions
+    .filter((comm: any) => comm.status !== "Paid")
+    .reduce((sum: number, comm: any) => sum + comm.amount, 0);
+  let dueInvestment = filteredClients
+    .filter((c: any) => c.productType === "Investment")
+    .reduce((sum: number, c: any) => sum + c.outstanding, 0);
+
+  if (accountsKpis) {
+    const getVal = (
+      koboKey: string,
+      alternateKey: string,
+      fallbackVal: number,
+    ) => {
+      const kVal = (accountsKpis as any)[koboKey];
+      if (kVal !== undefined && kVal !== null) {
+        return typeof kVal === "number" ? kVal / 100 : toNaira(String(kVal));
+      }
+      const altVal = (accountsKpis as any)[alternateKey];
+      if (altVal !== undefined && altVal !== null) {
+        return typeof altVal === "number" ? altVal : parseFloat(String(altVal));
+      }
+      return fallbackVal;
+    };
+
+    pipelineDues = getVal("pipelineDuesKobo", "pipelineDues", pipelineDues);
+    totalRevenueCollected = getVal(
+      "totalRevenueCollectedKobo",
+      "totalRevenueCollected",
+      totalRevenueCollected,
+    );
+    outstandingPayment = getVal(
+      "outstandingPaymentKobo",
+      "outstandingPayment",
+      outstandingPayment,
+    );
+    outstandingCommission = getVal(
+      "outstandingCommissionKobo",
+      "outstandingCommission",
+      outstandingCommission,
+    );
+    dueInvestment = getVal("dueInvestmentKobo", "dueInvestment", dueInvestment);
+  }
 
   // Search matching client logic
   const matchedClients = searchQuery.trim()
@@ -213,10 +313,10 @@ export default function Accounts() {
         },
       );
       toast.success(
-        `Onboarded client "${newClientName}" & recorded payment of $${amtVal.toLocaleString()} successfully.`,
+        `Onboarded client "${newClientName}" & recorded payment of ₦${amtVal.toLocaleString()} successfully.`,
       );
       logActivity(
-        `Direct onboarded client "${newClientName}" via ledger entry ($${amtVal.toLocaleString()})`,
+        `Direct onboarded client "${newClientName}" via ledger entry (₦${amtVal.toLocaleString()})`,
         user?.name || role,
       );
     } else {
@@ -229,10 +329,10 @@ export default function Accounts() {
       const cName =
         clients.find((c) => c.id === selectedClientId)?.name || "Client";
       toast.success(
-        `Logged payment receipt of $${amtVal.toLocaleString()} for ${cName}`,
+        `Logged payment receipt of ₦${amtVal.toLocaleString()} for ${cName}`,
       );
       logActivity(
-        `Recorded payment receipt of $${amtVal.toLocaleString()} for client "${cName}" (Invoice: ${payInvoiceId})`,
+        `Recorded payment receipt of ₦${amtVal.toLocaleString()} for client "${cName}" (Invoice: ${payInvoiceId})`,
         user?.name || role,
       );
     }
@@ -271,10 +371,10 @@ export default function Accounts() {
       details: commDetails,
     });
     toast.success(
-      `Logged sales commission of $${amtVal.toLocaleString()} for client ${cName}`,
+      `Logged sales commission of ₦${amtVal.toLocaleString()} for client ${cName}`,
     );
     logActivity(
-      `Generated commission line item ($${amtVal.toLocaleString()}) for client "${cName}"`,
+      `Generated commission line item (₦${amtVal.toLocaleString()}) for client "${cName}"`,
       user?.name || role,
     );
     setShowCommissionModal(false);
@@ -510,7 +610,7 @@ export default function Accounts() {
                 Generated from internal newsletters, Instagram, Google Ads.
               </p>
               <p className="text-2xl font-extrabold text-brand-teal mt-4">
-                ${internalRevenue.toLocaleString()}
+                ₦{internalRevenue.toLocaleString()}
               </p>
               <p className="text-[10px] text-brand-teal/60 font-bold mt-1 uppercase">
                 {internalClients.length} Clients referred
@@ -533,7 +633,7 @@ export default function Accounts() {
                 Generated via external corporate channels, broker agencies.
               </p>
               <p className="text-2xl font-extrabold text-charcoal mt-4">
-                ${externalRevenue.toLocaleString()}
+                ₦{externalRevenue.toLocaleString()}
               </p>
               <p className="text-[10px] text-muted-gray/60 font-bold mt-1 uppercase">
                 {externalClients.length} Clients referred
@@ -577,44 +677,74 @@ export default function Accounts() {
       )}
 
       {/* Financial KPI stats rows */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
         <KpiCard
-          title="Pipeline Dues"
-          value={"$" + pipelineDues.toLocaleString()}
+          title="Pipeline Deals"
+          value={
+            isKpisLoading ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              "₦" + pipelineDues.toLocaleString()
+            )
+          }
           subtext="High-risk overdue balance"
           icon={
-            <AlertCircle className="w-5 h-5 text-status-late animate-pulse" />
+            <AlertCircle className="w-4 h-4 text-status-late animate-pulse" />
           }
           variant="risk"
         />
 
         <KpiCard
           title="Total Revenue Collected"
-          value={"$" + totalRevenueCollected.toLocaleString()}
+          value={
+            isKpisLoading ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              "₦" + totalRevenueCollected.toLocaleString()
+            )
+          }
           subtext="Cumulative settlement logs"
-          icon={<TrendingUp className="w-5 h-5 text-brand-olive" />}
+          icon={<TrendingUp className="w-4 h-4 text-brand-olive" />}
           variant="success"
         />
 
         <KpiCard
           title="Outstanding Payment"
-          value={"$" + outstandingPayment.toLocaleString()}
+          value={
+            isKpisLoading ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              "₦" + outstandingPayment.toLocaleString()
+            )
+          }
           subtext="Awaiting milestones"
-          icon={<Clock className="w-5 h-5 text-brand-teal" />}
+          icon={<Clock className="w-4 h-4 text-brand-teal" />}
         />
 
         <KpiCard
           title="Outstanding Commission"
-          value={"$" + outstandingCommission.toLocaleString()}
+          value={
+            isKpisLoading ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              "₦" + outstandingCommission.toLocaleString()
+            )
+          }
           subtext="Unpaid agent referrals"
-          icon={<MoneyIcon className="w-5 h-5 text-brand-teal" />}
+          icon={<MoneyIcon className="w-4 h-4 text-brand-teal" />}
         />
 
         <KpiCard
           title="Due Investment"
-          value={"$" + dueInvestment.toLocaleString()}
+          value={
+            isKpisLoading ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              "₦" + dueInvestment.toLocaleString()
+            )
+          }
           subtext="Active portfolio maturities"
-          icon={<ClipboardList className="w-5 h-5 text-[#c5a880]" />}
+          icon={<ClipboardList className="w-4 h-4 text-[#c5a880]" />}
         />
       </div>
 
@@ -628,9 +758,6 @@ export default function Accounts() {
             <h2 className="font-serif text-lg font-bold text-brand-teal">
               Detailed Transaction Ledger
             </h2>
-            <span className="text-[9px] font-bold text-brand-teal bg-brand-teal/5 px-2.5 py-1 rounded">
-              REAL-TIME AUDIT LOG
-            </span>
           </div>
 
           {role === "MD / CEO" || role === "Accounts Lead" ? (
@@ -667,7 +794,7 @@ export default function Accounts() {
                         {row.dueDate}
                       </td>
                       <td className="px-6 py-4 font-bold">
-                        ${row.amount.toLocaleString()}
+                        ₦{row.amount.toLocaleString()}
                       </td>
                       <td className="px-6 py-4">
                         <span
@@ -969,7 +1096,7 @@ export default function Accounts() {
                           ?.ledger.filter((l) => l.status !== "Paid")
                           .map((l) => ({
                             value: l.invoiceId,
-                            label: `${l.invoiceId} ($${l.amount.toLocaleString()} - ${l.status})`,
+                            label: `${l.invoiceId} (₦${l.amount.toLocaleString()} - ${l.status})`,
                           })) || []),
                       ]}
                       value={payInvoiceId}
@@ -1164,13 +1291,26 @@ export default function Accounts() {
               </p>
 
               <div className="space-y-3.5">
-                {filteredRois.length === 0 ? (
+                {isRoiLoading ? (
+                  Array.from({ length: 3 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2.5"
+                    >
+                      <Skeleton className="h-4 w-1/3" />
+                      <Skeleton className="h-3 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  ))
+                ) : filteredRois.length === 0 ? (
                   <p className="text-xs text-muted-gray italic text-center py-8">
                     No ROI payouts recorded in this time range.
                   </p>
                 ) : (
-                  filteredRois.map((roi) => {
-                    const client = clients.find((c) => c.id === roi.clientId);
+                  filteredRois.map((roi: any) => {
+                    const client = clients.find(
+                      (c: any) => c.id === roi.clientId,
+                    );
                     const agentName = client?.closureAgent || "No Agent";
                     return (
                       <div
@@ -1195,7 +1335,7 @@ export default function Accounts() {
                         </p>
                         <div className="flex justify-between items-center pt-2 border-t border-border-warm/50 text-[10px] font-bold">
                           <span className="text-charcoal">
-                            Disbursement Amount: ${roi.amount.toLocaleString()}
+                            Disbursement Amount: ₦{roi.amount.toLocaleString()}
                           </span>
                           <span className="text-muted-gray font-mono">
                             {roi.date}
@@ -1246,38 +1386,55 @@ export default function Accounts() {
               </p>
 
               <div className="space-y-3.5">
-                {filteredCommissions.map((comm) => (
-                  <div
-                    key={comm.id}
-                    className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2"
-                  >
-                    <div className="flex justify-between items-start">
-                      <p className="font-bold text-charcoal">
-                        {comm.clientName}
+                {isCommissionsLoading ? (
+                  Array.from({ length: 3 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2.5"
+                    >
+                      <Skeleton className="h-4 w-1/3" />
+                      <Skeleton className="h-3 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  ))
+                ) : filteredCommissions.length === 0 ? (
+                  <p className="text-xs text-muted-gray italic text-center py-8">
+                    No payout records found.
+                  </p>
+                ) : (
+                  filteredCommissions.map((comm: any) => (
+                    <div
+                      key={comm.id}
+                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2"
+                    >
+                      <div className="flex justify-between items-start">
+                        <p className="font-bold text-charcoal">
+                          {comm.clientName}
+                        </p>
+                        <span
+                          className={`text-[9px] font-extrabold px-2 py-0.5 rounded ${
+                            comm.status === "Paid"
+                              ? "text-brand-olive bg-brand-olive/10"
+                              : "text-brand-teal bg-brand-teal/10"
+                          }`}
+                        >
+                          {comm.status}
+                        </span>
+                      </div>
+                      <p className="text-muted-gray leading-normal">
+                        {comm.details}
                       </p>
-                      <span
-                        className={`text-[9px] font-extrabold px-2 py-0.5 rounded ${
-                          comm.status === "Paid"
-                            ? "text-brand-olive bg-brand-olive/10"
-                            : "text-brand-teal bg-brand-teal/10"
-                        }`}
-                      >
-                        {comm.status}
-                      </span>
+                      <div className="flex justify-between items-center pt-2 border-t border-border-warm/50 text-[10px] font-bold">
+                        <span className="text-charcoal">
+                          Payout Amount: ₦{comm.amount.toLocaleString()}
+                        </span>
+                        <span className="text-muted-gray font-mono">
+                          {comm.date}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-muted-gray leading-normal">
-                      {comm.details}
-                    </p>
-                    <div className="flex justify-between items-center pt-2 border-t border-border-warm/50 text-[10px] font-bold">
-                      <span className="text-charcoal">
-                        Payout Amount: ${comm.amount.toLocaleString()}
-                      </span>
-                      <span className="text-muted-gray font-mono">
-                        {comm.date}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
 
@@ -1349,7 +1506,7 @@ export default function Accounts() {
                   Settled Amount:
                 </span>
                 <span className="text-brand-olive font-extrabold text-sm">
-                  ${selectedReceiptRow.amount.toLocaleString()}
+                  ₦{selectedReceiptRow.amount.toLocaleString()}
                 </span>
               </div>
               <div className="flex justify-between border-b border-neutral-100 pb-2">

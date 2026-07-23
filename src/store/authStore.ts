@@ -1,6 +1,34 @@
 import { create } from "zustand";
+import client from "../api/client";
 
 export interface StaffProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  avatarUrl?: string | null;
+}
+
+export interface Role {
+  code: string;
+  label: string;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  logoUrl?: string | null;
+  primaryColor?: string;
+  secondaryColor?: string;
+  currency?: string;
+  phonePrefix?: string;
+  timezone?: string;
+  terminologyOverrides?: Record<string, string>;
+}
+
+// Compat user shape expected by legacy UI pages and components
+export interface CompatUser {
   id: string;
   name: string;
   role: string;
@@ -8,12 +36,23 @@ export interface StaffProfile {
   photo: string;
 }
 
-export const staffProfiles: StaffProfile[] = [
+// Dev login cards metadata for premium card selection (maps emails & mock photos for backend integration)
+export interface MockCardProfile {
+  id: string;
+  name: string;
+  role: string;
+  roleCode: string;
+  email: string;
+  photo: string;
+}
+
+export const staffProfiles: MockCardProfile[] = [
   {
     id: "chuka",
     name: "Chuka Rolad",
     role: "MD / CEO",
-    email: "chuka.rolad@roladops.com",
+    roleCode: "MD_CEO",
+    email: "chuka@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=400&h=400&fit=crop&q=80",
   },
@@ -21,7 +60,8 @@ export const staffProfiles: StaffProfile[] = [
     id: "adaobi",
     name: "Adaobi Rolad",
     role: "Administrator",
-    email: "adaobi.rolad@roladops.com",
+    roleCode: "ADMINISTRATOR",
+    email: "adaobi@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&h=400&fit=crop&q=80",
   },
@@ -29,7 +69,8 @@ export const staffProfiles: StaffProfile[] = [
     id: "ngozi",
     name: "Ngozi Eze",
     role: "Accounts Lead",
-    email: "ngozi.eze@roladops.com",
+    roleCode: "ACCOUNTS_LEAD",
+    email: "ngozi@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&h=400&fit=crop&q=80",
   },
@@ -37,23 +78,17 @@ export const staffProfiles: StaffProfile[] = [
     id: "david",
     name: "David Adekunle",
     role: "Project Manager",
-    email: "david.adekunle@roladops.com",
+    roleCode: "PROJECT_MANAGER",
+    email: "david@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=400&h=400&fit=crop&q=80",
   },
-  // {
-  //   id: "funmi",
-  //   name: "Funmi Ojo",
-  //   role: "HR Officer",
-  //   email: "funmi.ojo@roladops.com",
-  //   photo:
-  //     "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?w=400&h=400&fit=crop&q=80",
-  // },
   {
     id: "zainab",
     name: "Zainab Yusuf",
     role: "Client Relations Officer",
-    email: "zainab.yusuf@roladops.com",
+    roleCode: "CLIENT_RELATIONS",
+    email: "zainab@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1607746882042-944635dfe10e?w=400&h=400&fit=crop&q=80",
   },
@@ -61,7 +96,8 @@ export const staffProfiles: StaffProfile[] = [
     id: "tayo",
     name: "Tayo Bankole",
     role: "Sales Officer",
-    email: "tayo.bankole@roladops.com",
+    roleCode: "SALES_OFFICER",
+    email: "adeola@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=400&fit=crop&q=80",
   },
@@ -69,32 +105,147 @@ export const staffProfiles: StaffProfile[] = [
     id: "chidinma",
     name: "Chidinma Okafor",
     role: "Marketing Officer",
-    email: "chidinma.okafor@roladops.com",
+    roleCode: "MARKETING_OFFICER",
+    email: "kelechi@rolad.example.com",
     photo:
       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=400&fit=crop&q=80",
   },
+  // {
+  //   id: "funmi",
+  //   name: "Funmi Ojo",
+  //   role: "HR Officer",
+  //   roleCode: "HR_OFFICER",
+  //   email: "funmi@rolad.example.com",
+  //   photo:
+  //     "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?w=400&h=400&fit=crop&q=80",
+  // },
 ];
 
+interface LoginResponse {
+  accessToken: string;
+  staff: StaffProfile;
+  role: Role;
+}
+
+interface MeResponse {
+  staff: StaffProfile;
+  role: Role;
+  organization: Organization;
+}
+
 interface AuthState {
-  user: StaffProfile | null;
+  accessToken: string | null;
+  staff: StaffProfile | null;
+  role: Role | null;
+  organization: Organization | null;
   isAuthenticated: boolean;
-  login: (profile: StaffProfile) => void;
+  user: CompatUser | null; // UI compatibility layer
+
+  setSession: (
+    token: string,
+    staff: StaffProfile,
+    role: Role,
+    org?: Organization | null,
+  ) => void;
+  hydrateSession: () => Promise<void>;
+  loginSession: (email: string, password: string) => Promise<void>;
+  devLoginSession: (roleCode: string) => Promise<void>;
   logout: () => void;
 }
 
-// Support loading from localStorage to keep session across refreshes if needed, or default
-const savedUser = localStorage.getItem("rolad_ops_user");
-const initialUser = savedUser ? JSON.parse(savedUser) : null;
+// Read token from sessionStorage for refresh-safe caching per §2
+const getStoredToken = () => sessionStorage.getItem("rolad_access_token");
 
-export const useAuthStore = create<AuthState>((set) => ({
-  user: initialUser,
-  isAuthenticated: !!initialUser,
-  login: (profile) => {
-    localStorage.setItem("rolad_ops_user", JSON.stringify(profile));
-    set({ user: profile, isAuthenticated: true });
+export const useAuthStore = create<AuthState>((set, get) => ({
+  accessToken: getStoredToken(),
+  staff: null,
+  role: null,
+  organization: null,
+  isAuthenticated: !!getStoredToken(),
+  user: null,
+
+  setSession: (token, staff, role, org = null) => {
+    sessionStorage.setItem("rolad_access_token", token);
+    const compatUser: CompatUser = {
+      id: staff.id,
+      name: `${staff.firstName} ${staff.lastName}`,
+      role: role.label,
+      email: staff.email,
+      photo: staff.avatarUrl || "",
+    };
+    set({
+      accessToken: token,
+      staff,
+      role,
+      organization: org,
+      isAuthenticated: true,
+      user: compatUser,
+    });
   },
+
+  hydrateSession: async () => {
+    const token = get().accessToken;
+    if (!token) {
+      get().logout();
+      return;
+    }
+    try {
+      // Call GET /auth/me per §2 to hydrate the app shell configuration
+      const meData = await client.get<any, MeResponse>("/auth/me");
+      const compatUser: CompatUser = {
+        id: meData.staff.id,
+        name: `${meData.staff.firstName} ${meData.staff.lastName}`,
+        role: meData.role.label,
+        email: meData.staff.email,
+        photo: meData.staff.avatarUrl || "",
+      };
+      set({
+        staff: meData.staff,
+        role: meData.role,
+        organization: meData.organization,
+        isAuthenticated: true,
+        user: compatUser,
+      });
+    } catch (err) {
+      console.error("Token hydration failed. Logging out.", err);
+      get().logout();
+    }
+  },
+
+  loginSession: async (email, password) => {
+    // Call POST /auth/login per §2
+    const loginData = await client.post<any, LoginResponse>("/auth/login", {
+      email,
+      password,
+    });
+
+    // Temporarily set session to fetch org info via /auth/me
+    sessionStorage.setItem("rolad_access_token", loginData.accessToken);
+    set({ accessToken: loginData.accessToken, isAuthenticated: true });
+
+    // Instantly fetch org metadata to un-pause app render
+    await get().hydrateSession();
+  },
+
+  devLoginSession: async (roleCode) => {
+    // Call POST /auth/dev-login per §7
+    const loginData = await client.post<any, LoginResponse>("/auth/dev-login", {
+      role: roleCode,
+    });
+    sessionStorage.setItem("rolad_access_token", loginData.accessToken);
+    set({ accessToken: loginData.accessToken, isAuthenticated: true });
+    await get().hydrateSession();
+  },
+
   logout: () => {
-    localStorage.removeItem("rolad_ops_user");
-    set({ user: null, isAuthenticated: false });
+    sessionStorage.removeItem("rolad_access_token");
+    set({
+      accessToken: null,
+      staff: null,
+      role: null,
+      organization: null,
+      isAuthenticated: false,
+      user: null,
+    });
   },
 }));

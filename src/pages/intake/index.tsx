@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useAuthStore } from "../../store/authStore";
-import { useDataStore } from "../../store/dataStore";
+import {
+  useIntakePending,
+  useConfirmIntakeMutation,
+  useRejectIntakeMutation,
+  useCreateIntakeInternalMutation,
+} from "../../features/clients/hooks/useClients";
+import { uploadFile } from "../../api/endpoints/uploads";
+import { bulkUploadClients, getBulkUploadTemplateBlob } from "../../api/endpoints/bulk-upload";
 import { toast } from "../../utils/toast";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
@@ -18,26 +25,15 @@ import {
   Megaphone,
 } from "lucide-react";
 
-interface Prospect {
-  id: string;
-  name: string;
-  phone: string;
-  email: string;
-  address: string;
-  dob: string;
-  idType: string;
-  idNumber: string;
-  productType: "Land & Property" | "Investment";
-  installmentProfile: string;
-  estateLabel?: string;
-  coordinates?: string;
-  campaignDetails: string;
-}
-
 export default function Intake() {
   const { user } = useAuthStore();
   const role = user?.role || "MD / CEO";
-  const { addClient, logActivity } = useDataStore();
+
+  // Real API TanStack hooks
+  const { data: prospects = [], isLoading } = useIntakePending();
+  const createIntakeMutation = useCreateIntakeInternalMutation();
+  const confirmIntakeMutation = useConfirmIntakeMutation();
+  const rejectIntakeMutation = useRejectIntakeMutation();
 
   const isAdmin = role === "Administrator";
   const isClientRelations = role === "Client Relations Officer";
@@ -54,49 +50,13 @@ export default function Intake() {
   const [dob, setDob] = useState("");
   const [idType, setIdType] = useState("National ID");
   const [idNumber, setIdNumber] = useState("");
-  const [productType, setProductType] = useState<
-    "Land & Property" | "Investment"
-  >("Land & Property");
-  const [installmentProfile, setInstallmentProfile] = useState(
-    "12 Months Milestone Plan",
-  );
+  const [productType, setProductType] = useState<"Land & Property" | "Investment">("Land & Property");
+  const [installmentProfile, setInstallmentProfile] = useState("12 Months Milestone Plan");
   const [estateLabel, setEstateLabel] = useState("Lekki Oceanfront Gate B");
   const [coordinates, setCoordinates] = useState("6.4290° N, 3.4250° E");
   const [campaignDetails, setCampaignDetails] = useState("");
 
-  // In-memory list of prospective leads awaiting verification
-  const [prospects, setProspects] = useState<Prospect[]>([
-    {
-      id: "prospect-1",
-      name: "Alhaji Ibrahim Musa",
-      phone: "+234 809 999 8888",
-      email: "ibrahim.musa@capitalventures.ng",
-      address: "12 Gwarinpa Estate, Abuja",
-      dob: "1978-04-12",
-      idType: "International Passport",
-      idNumber: "A0918239A",
-      productType: "Land & Property",
-      installmentProfile: "24 Months Development Plan",
-      estateLabel: "Lekki Oceanfront Gate A",
-      coordinates: "6.4280° N, 3.4225° E",
-      campaignDetails: "Instagram Summer Promo 2026",
-    },
-    {
-      id: "prospect-2",
-      name: "Dr. Chioma Nwachukwu",
-      phone: "+234 703 444 8811",
-      email: "chioma.n@healthtech.com.ng",
-      address: "Block B2, Victoria Garden City, Lekki, Lagos",
-      dob: "1985-09-24",
-      idType: "Driver License",
-      idNumber: "DL-NG-8123A",
-      productType: "Investment",
-      installmentProfile: "Single Premium Growth Plan",
-      campaignDetails: "Corporate Referral",
-    },
-  ]);
-
-  const handleIntakeSubmit = (e: React.FormEvent) => {
+  const handleIntakeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (isReadOnly) {
@@ -104,308 +64,135 @@ export default function Intake() {
       return;
     }
 
-    // Basic Validation
+    // Phone prefix validation check
     if (!phone.startsWith("+234")) {
       toast.error("Phone number must utilize the +234 country code layout.");
       return;
     }
 
-    const newProspect: Prospect = {
-      id: `prospect-${Date.now()}`,
-      name,
-      phone,
-      email,
-      address,
-      dob,
-      idType,
-      idNumber,
-      productType,
-      installmentProfile,
-      estateLabel: productType === "Land & Property" ? estateLabel : undefined,
-      coordinates: productType === "Land & Property" ? coordinates : undefined,
-      campaignDetails: campaignDetails || "Direct Onboarding Sheet",
-    };
+    let idFileUrl = "";
+    if (idFile) {
+      try {
+        toast.info("Uploading ID scan document...");
+        const uploadRes = await uploadFile(idFile);
+        idFileUrl = uploadRes.url;
+      } catch (err: any) {
+        toast.error("Failed to upload ID document scan.");
+        return;
+      }
+    }
 
-    setProspects([...prospects, newProspect]);
-    toast.success("Prospective lead submitted to verification buffer.");
-
-    // Log Activity
-    logActivity(
-      `Intake log submitted for prospect "${name}"`,
-      user?.name || role,
+    toast.info("Submitting prospect lead details...");
+    createIntakeMutation.mutate(
+      {
+        fullName: name,
+        phone,
+        email,
+        residentialAddress: address,
+        dateOfBirth: dob,
+        idType,
+        idNumber,
+        idFileUrl: idFileUrl || undefined,
+        productTypeCode: productType === "Land & Property" ? "land_property" : "investment",
+        installmentProfile,
+        estateLabel: productType === "Land & Property" ? estateLabel : undefined,
+        coordinates: productType === "Land & Property" ? coordinates : undefined,
+        campaignDetails: campaignDetails || "Direct Onboarding",
+      },
+      {
+        onSuccess: () => {
+          toast.success("Prospective lead submitted to verification buffer.");
+          // Reset Form
+          setName("");
+          setPhone("");
+          setEmail("");
+          setAddress("");
+          setDob("");
+          setIdNumber("");
+          setIdFile(null);
+          setCampaignDetails("");
+        },
+        onError: (err: any) => {
+          const errMsg = err.messages?.[0] || err.message || "Failed to submit lead.";
+          toast.error(errMsg);
+        },
+      }
     );
-
-    // Reset Form
-    setName("");
-    setPhone("");
-    setEmail("");
-    setAddress("");
-    setDob("");
-    setIdNumber("");
-    setIdFile(null);
-    setCampaignDetails("");
   };
 
-  const handleApproveProspect = (prospect: Prospect) => {
+  const handleApproveProspect = (prospectId: string, prospectName: string) => {
     if (isReadOnly) {
       toast.error("Authorization Denied: Your role cannot approve leads.");
       return;
     }
-
-    const nowTimestamp = new Date()
-      .toISOString()
-      .replace("T", " ")
-      .substring(0, 19);
-
-    // Write to central client store
-    addClient({
-      name: prospect.name,
-      phone: prospect.phone,
-      email: prospect.email,
-      address: prospect.address,
-      productType: prospect.productType,
-      journeyStage: "Subscription Form",
-      paymentStatus: "Paid", // Default
-      outstanding: prospect.productType === "Land & Property" ? 500000 : 0,
-      overdue: 0,
-      paid: prospect.productType === "Land & Property" ? 100000 : 250000,
-      campaignDetails: prospect.campaignDetails,
-      documents: [
-        {
-          name: "Intake Biometrics File",
-          status: "filed",
-          updatedBy: user?.name || role,
-          timestamp: nowTimestamp,
+    toast.info(`Onboarding ${prospectName}...`);
+    confirmIntakeMutation.mutate(
+      { id: prospectId },
+      {
+        onSuccess: () => {
+          toast.success(`Client "${prospectName}" verified and onboarding initiated.`);
         },
-        {
-          name: `${prospect.idType} Verification`,
-          status: "filed",
-          updatedBy: user?.name || role,
-          timestamp: nowTimestamp,
+        onError: (err: any) => {
+          toast.error(err.messages?.[0] || "Verification request failed.");
         },
-      ],
-      ledger: [
-        {
-          invoiceId: `INV-INIT-${Math.floor(100 + Math.random() * 900)}`,
-          amount: prospect.productType === "Land & Property" ? 100000 : 250000,
-          dueDate: new Date().toISOString().substring(0, 10),
-          status: "Paid",
-        },
-      ],
-      estateLabel: prospect.estateLabel,
-      coordinates: prospect.coordinates,
-    });
-
-    setProspects(prospects.filter((p) => p.id !== prospect.id));
-    toast.success(
-      `Client "${prospect.name}" verified & written to active register.`,
-    );
-    logActivity(
-      `Verified & onboarded client "${prospect.name}"`,
-      user?.name || role,
+      }
     );
   };
 
   const handleRejectProspect = (id: string, name: string) => {
     if (isReadOnly) {
-      toast.error(
-        "Authorization Denied: Client Relations cannot reject leads.",
-      );
+      toast.error("Authorization Denied: Read-only access cannot reject leads.");
       return;
     }
+    const reason = prompt(`Provide rejection reason for "${name}":`);
+    if (!reason) return;
 
-    setProspects(prospects.filter((p) => p.id !== id));
-    toast.info(`Prospect "${name}" rejected and removed from buffer.`);
-    logActivity(
-      `Rejected prospect onboarding for "${name}"`,
-      user?.name || role,
+    toast.info(`Rejecting ${name}...`);
+    rejectIntakeMutation.mutate(
+      { id, reason },
+      {
+        onSuccess: () => {
+          toast.info(`Prospect "${name}" rejected and removed.`);
+        },
+        onError: (err: any) => {
+          toast.error(err.messages?.[0] || "Rejection action failed.");
+        },
+      }
     );
   };
 
-  const handleDownloadTemplate = () => {
-    const csvContent =
-      "FullName,Phone,Email,Address,DOB,IdType,IdNumber,ProductType,InstallmentProfile,EstateLabel,Coordinates,CampaignDetails\n" +
-      "Flora Nnamaka,+234 810 555 6677,flora.n@rolad.com.ng,Plot 15 Lekki Phase 1,1990-05-15,National ID,NID-908129,Investment,Single Premium Growth Plan,,,Internal Newsletter Campaign\n" +
-      "Emeka Okafor,+234 809 111 2222,emeka.okafor@gmail.com,18 Ring Road Ibadan,1983-11-20,International Passport,P-871923,Land & Property,12 Months Milestone Plan,Lekki Oceanfront Gate A,6.4281° N, 3.4219° E,VGC Billboard Campaign\n";
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", "rolad_bulk_client_template.csv");
-    link.style.visibility = "hidden";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("CSV template downloaded!");
+  const handleDownloadTemplate = async () => {
+    try {
+      toast.info("Retrieving CSV template...");
+      const blob = await getBulkUploadTemplateBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", "rolad_bulk_client_template.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast.success("CSV template downloaded!");
+    } catch (err) {
+      toast.error("Failed to fetch CSV template from server.");
+    }
   };
 
-  const handleCSVImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCSVImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (!text) return;
-
-      const lines = text
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (lines.length <= 1) {
-        toast.error("CSV file is empty or missing data rows.");
-        return;
+    try {
+      toast.info("Uploading and parsing spreadsheet...");
+      const res = await bulkUploadClients(file);
+      toast.success(`Spreadsheet processed: ${res.created} created, ${res.updated} updated.`);
+      if (res.errors.length > 0) {
+        toast.info(`Note: ${res.errors.length} rows failed validation and were skipped.`);
+        console.error("CSV Import row errors:", res.errors);
       }
-
-      // Header validation
-      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
-      const requiredHeaders = [
-        "fullname",
-        "phone",
-        "email",
-        "address",
-        "dob",
-        "idtype",
-        "idnumber",
-        "producttype",
-        "installmentprofile",
-      ];
-      const missing = requiredHeaders.filter((req) => !headers.includes(req));
-      if (missing.length > 0) {
-        toast.error(`Invalid CSV headers. Missing: ${missing.join(", ")}`);
-        return;
-      }
-
-      // Map headers to indexes
-      const idx = {
-        name: headers.indexOf("fullname"),
-        phone: headers.indexOf("phone"),
-        email: headers.indexOf("email"),
-        address: headers.indexOf("address"),
-        dob: headers.indexOf("dob"),
-        idType: headers.indexOf("idtype"),
-        idNumber: headers.indexOf("idnumber"),
-        productType: headers.indexOf("producttype"),
-        installment: headers.indexOf("installmentprofile"),
-        estate: headers.indexOf("estatelabel"),
-        coords: headers.indexOf("coordinates"),
-        campaign: headers.indexOf("campaigndetails"),
-      };
-
-      let importedCount = 0;
-      let errorCount = 0;
-
-      for (let i = 1; i < lines.length; i++) {
-        const row = lines[i].split(",").map((v) => v.trim());
-        if (row.length < requiredHeaders.length) continue;
-
-        const nameVal = row[idx.name];
-        const phoneVal = row[idx.phone];
-        const emailVal = row[idx.email];
-        const addressVal = row[idx.address];
-        const dobVal = row[idx.dob];
-        const idTypeVal = row[idx.idType];
-        const idNumberVal = row[idx.idNumber];
-        const pTypeVal = row[idx.productType];
-        const instProfileVal = row[idx.installment];
-        const estateVal = idx.estate !== -1 ? row[idx.estate] : "";
-        const coordsVal = idx.coords !== -1 ? row[idx.coords] : "";
-        const campaignVal = idx.campaign !== -1 ? row[idx.campaign] : "";
-
-        // Validations
-        if (!nameVal || !phoneVal || !emailVal || !pTypeVal) {
-          errorCount++;
-          continue;
-        }
-
-        if (!phoneVal.startsWith("+234")) {
-          errorCount++;
-          continue;
-        }
-
-        const productTypeParsed =
-          pTypeVal.toLowerCase().includes("land") ||
-          pTypeVal.toLowerCase().includes("prop")
-            ? ("Land & Property" as const)
-            : ("Investment" as const);
-
-        const nowTimestamp = new Date()
-          .toISOString()
-          .replace("T", " ")
-          .substring(0, 19);
-
-        // Add to active clients via addClient store action
-        addClient({
-          name: nameVal,
-          phone: phoneVal,
-          email: emailVal,
-          address: addressVal || "No address provided",
-          productType: productTypeParsed,
-          journeyStage: "Subscription Form",
-          paymentStatus: "Outstanding",
-          outstanding:
-            productTypeParsed === "Land & Property" ? 500000 : 250000,
-          overdue: 0,
-          paid: 0,
-          campaignDetails: campaignVal || "CSV Bulk Import",
-          estateLabel:
-            productTypeParsed === "Land & Property"
-              ? estateVal || "Lekki Oceanfront Gate B"
-              : undefined,
-          coordinates:
-            productTypeParsed === "Land & Property"
-              ? coordsVal || "6.4290° N, 3.4250° E"
-              : undefined,
-          documents: [
-            {
-              name: "Intake Biometrics File",
-              status: "filed",
-              updatedBy: user?.name || role,
-              timestamp: nowTimestamp,
-            },
-            {
-              name: `${idTypeVal || "ID"} Verification`,
-              status: "filed",
-              updatedBy: user?.name || role,
-              timestamp: nowTimestamp,
-            },
-            {
-              name: "Deed of Assignment",
-              status: "pending",
-              updatedBy: "",
-              timestamp: "",
-            },
-          ],
-          ledger: [
-            {
-              invoiceId: `INV-INIT-${Math.floor(100 + Math.random() * 900)}`,
-              amount: productTypeParsed === "Land & Property" ? 100000 : 250000,
-              dueDate: new Date().toISOString().substring(0, 10),
-              status: "Outstanding",
-            },
-          ],
-        });
-
-        logActivity(
-          `Bulk onboarded client "${nameVal}" via CSV import`,
-          user?.name || role,
-        );
-        importedCount++;
-      }
-
-      if (importedCount > 0) {
-        toast.success(
-          `Successfully imported ${importedCount} client profiles.`,
-        );
-      }
-      if (errorCount > 0) {
-        toast.info(
-          `${errorCount} rows failed phone (+234) or key validation and were skipped.`,
-        );
-      }
-    };
-
-    reader.readAsText(file);
+    } catch (err: any) {
+      toast.error(err.messages?.[0] || err.message || "Failed to import CSV.");
+    }
     e.target.value = "";
   };
 
@@ -437,7 +224,7 @@ export default function Intake() {
                 <button
                   type="button"
                   onClick={handleDownloadTemplate}
-                  className="text-[10px] text-brand-teal hover:underline font-bold cursor-pointer"
+                  className="text-[10px] text-brand-teal hover:underline font-bold cursor-pointer bg-transparent border-none"
                 >
                   Download CSV Template
                 </button>
@@ -502,7 +289,7 @@ export default function Intake() {
                     disabled={isReadOnly}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+234 803 123 4567"
+                    placeholder="+234..."
                     className="w-full pl-10 pr-4 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal transition-all font-medium bg-white disabled:bg-neutral-50"
                   />
                 </div>
@@ -521,13 +308,13 @@ export default function Intake() {
                     disabled={isReadOnly}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="example@domain.ng"
+                    placeholder="email@address.com"
                     className="w-full pl-10 pr-4 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal transition-all font-medium bg-white disabled:bg-neutral-50"
                   />
                 </div>
               </div>
 
-              {/* DOB */}
+              {/* Date of Birth */}
               <div>
                 <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block mb-1">
                   Date of Birth
@@ -559,17 +346,17 @@ export default function Intake() {
                   disabled={isReadOnly}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Plot 10, Lekki phase 2, Lagos"
+                  placeholder="Street details, Estate, LGA, State"
                   className="w-full pl-10 pr-4 py-2 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal transition-all font-medium bg-white disabled:bg-neutral-50"
                 />
               </div>
             </div>
 
-            {/* ID Verification Details */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 p-4 bg-neutral-50 border border-border-warm/60 rounded">
+            {/* ID document upload */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div>
                 <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block mb-1">
-                  Identity Document Type
+                  Compliance ID Type
                 </label>
                 <Select
                   disabled={isReadOnly}
@@ -617,14 +404,14 @@ export default function Intake() {
                   className="w-full text-xs text-charcoal cursor-pointer mt-1"
                 />
                 {idFile && (
-                  <p className="text-[9px] text-brand-olive font-semibold mt-1">
-                    Uploaded: {idFile.name}
+                  <p className="text-[9px] text-brand-olive font-semibold mt-1 font-mono">
+                    Selected: {idFile.name}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Campaign Details Field */}
+            {/* Campaign details */}
             <div>
               <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block mb-1">
                 Campaign details
@@ -707,7 +494,7 @@ export default function Intake() {
 
             {/* Land Allocations details (Land & Property Only) */}
             {productType === "Land & Property" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-4 border border-brand-teal/10 bg-brand-teal/5 rounded">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-4 border border-brand-teal/10 bg-brand-teal/5 rounded animate-fade-in">
                 <div>
                   <label className="text-[10px] uppercase font-bold text-brand-teal tracking-wider block mb-1">
                     Estate Label Allocation
@@ -744,6 +531,7 @@ export default function Intake() {
                 <Button
                   variant="primary"
                   type="submit"
+                  isLoading={createIntakeMutation.isPending}
                   className="bg-brand-teal hover:bg-brand-teal/95 font-semibold text-xs px-6 py-2 shadow-sm rounded"
                 >
                   File Client Profile
@@ -753,7 +541,7 @@ export default function Intake() {
           </form>
         </div>
 
-        {/* Verification Buffer Column */}
+        {/* Verification Onboarding Buffer Column */}
         <div className="bg-white border border-border-warm p-6 rounded-lg shadow-sm flex flex-col">
           <div className="flex items-center justify-between pb-3 border-b border-border-warm/60 mb-4">
             <h2 className="font-serif text-base font-bold text-brand-teal">
@@ -765,7 +553,11 @@ export default function Intake() {
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto max-h-[500px] pr-1">
-            {prospects.length === 0 ? (
+            {isLoading ? (
+              <div className="text-center py-10 text-xs font-semibold text-muted-gray">
+                Loading buffer leads...
+              </div>
+            ) : prospects.length === 0 ? (
               <div className="text-center py-10">
                 <ShieldCheck className="w-10 h-10 text-brand-olive/40 mx-auto mb-2" />
                 <p className="text-xs text-muted-gray font-medium">
@@ -780,26 +572,36 @@ export default function Intake() {
                 >
                   <div>
                     <h3 className="font-serif text-sm font-bold text-charcoal">
-                      {prospect.name}
+                      {prospect.fullName}
                     </h3>
                     <p className="text-[10px] text-brand-teal font-semibold mt-0.5">
-                      {prospect.productType} • {prospect.idType} (
-                      {prospect.idNumber})
+                      {prospect.productTypeLabel} • {prospect.idType} ({prospect.idNumber})
                     </p>
                   </div>
 
                   <div className="text-[11px] text-muted-gray space-y-1">
                     <p>Phone: {prospect.phone}</p>
                     <p>Email: {prospect.email}</p>
-                    <p>Address: {prospect.address}</p>
-                    <p>DOB: {prospect.dob}</p>
+                    <p>Address: {prospect.residentialAddress || "—"}</p>
+                    <p>DOB: {prospect.dateOfBirth || "—"}</p>
                     <p className="text-brand-teal font-bold">
-                      Campaign: {prospect.campaignDetails}
+                      Campaign: {prospect.campaignDetails || "—"}
                     </p>
+                    {prospect.idFileUrl && (
+                      <p>
+                        <a
+                          href={prospect.idFileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-brand-teal font-semibold underline hover:text-brand-teal/85"
+                        >
+                          View ID Scanned Attachment
+                        </a>
+                      </p>
+                    )}
                     {prospect.estateLabel && (
                       <p className="text-brand-olive font-medium">
-                        Allocation: {prospect.estateLabel} (
-                        {prospect.coordinates})
+                        Allocation: {prospect.estateLabel} ({prospect.coordinates})
                       </p>
                     )}
                   </div>
@@ -807,17 +609,15 @@ export default function Intake() {
                   {!isReadOnly ? (
                     <div className="flex gap-2 pt-1 border-t border-border-warm/60">
                       <button
-                        onClick={() =>
-                          handleRejectProspect(prospect.id, prospect.name)
-                        }
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold text-status-missed bg-status-missed/5 hover:bg-status-missed/10 rounded cursor-pointer"
+                        onClick={() => handleRejectProspect(prospect.id, prospect.fullName)}
+                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold text-status-missed bg-status-missed/5 hover:bg-status-missed/10 rounded cursor-pointer border-none"
                       >
                         <X className="w-3.5 h-3.5" />
                         <span>Block</span>
                       </button>
                       <button
-                        onClick={() => handleApproveProspect(prospect)}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold text-white bg-brand-teal hover:bg-brand-teal/95 rounded cursor-pointer"
+                        onClick={() => handleApproveProspect(prospect.id, prospect.fullName)}
+                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold text-white bg-brand-teal hover:bg-brand-teal/95 rounded cursor-pointer border-none"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Approve</span>

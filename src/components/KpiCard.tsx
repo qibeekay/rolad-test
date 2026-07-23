@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 
 interface KpiCardProps {
   title: string;
-  value: string | number;
+  value: string | number | ReactNode;
   subtext: string;
   icon: ReactNode;
   variant?: "default" | "risk" | "success" | "warning";
@@ -49,31 +49,31 @@ export default function KpiCard({
   return (
     <div
       onClick={onClick}
-      className={`${cardBg} ${onClick ? "cursor-pointer" : ""} transition-all duration-200 p-6 rounded-2xl flex justify-between items-start shadow-sm hover:shadow-md relative overflow-hidden group`}
+      className={`${cardBg} ${onClick ? "cursor-pointer" : ""} transition-all duration-200 p-4 rounded-2xl flex justify-between items-start shadow-sm hover:shadow-md relative overflow-hidden group`}
     >
       {/* Subtle brand glow on hover (only for non-prominent cards) */}
       {!isProminent && (
-        <div className="absolute inset-0 bg-gradient-to-br from-brand-teal/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+        <div className="absolute inset-0 bg-linear-to-br from-brand-teal/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
       )}
 
       <div className="space-y-2.5 z-10">
         {/* Title */}
         <p
-          className={`text-[10px] tracking-wider font-extrabold uppercase ${isProminent ? "text-white/70" : "text-muted-gray"}`}
+          className={`text-[8px] tracking-wider font-medium uppercase ${isProminent ? "text-white/70" : "text-muted-gray"}`}
         >
           {title}
         </p>
 
         {/* Value */}
         <p
-          className={`text-3xl font-extrabold mt-2 tracking-tight font-sans ${valueColor}`}
+          className={`text-[19px] xl:text-[21px] font-bold leading-none mt-2 tracking-tight font-sans ${valueColor}`}
         >
           {value}
         </p>
 
         {/* Subtext */}
         <p
-          className={`text-[11px] font-semibold tracking-wide ${subtextColor}`}
+          className={`text-[10px] font-semibold tracking-wide ${subtextColor}`}
         >
           {subtext}
         </p>
@@ -81,7 +81,7 @@ export default function KpiCard({
 
       {/* Circular/Rounded Icon Container */}
       <div
-        className={`w-11 h-11 flex items-center justify-center rounded-xl border ${iconContainerStyles} shrink-0 transition-transform duration-200 group-hover:scale-105 z-10`}
+        className={`w-7 h-7 flex items-center justify-center rounded-lg border ${iconContainerStyles} shrink-0 transition-transform duration-200 group-hover:scale-105 z-10`}
       >
         {icon}
       </div>

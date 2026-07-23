@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   staffProfiles,
   useAuthStore,
-  type StaffProfile,
+  type MockCardProfile,
 } from "../../store/authStore";
 import { toast } from "../../utils/toast";
 import Button from "../../components/Button";
@@ -11,13 +11,14 @@ import { Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 
 export default function Login() {
   const navigate = useNavigate();
-  const login = useAuthStore((state) => state.login);
-  const [selectedStaff, setSelectedStaff] = useState<StaffProfile | null>(null);
+  const loginSession = useAuthStore((state) => state.loginSession);
+  const devLoginSession = useAuthStore((state) => state.devLoginSession);
+  const [selectedStaff, setSelectedStaff] = useState<MockCardProfile | null>(null);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleCardClick = (staff: StaffProfile) => {
+  const handleCardClick = (staff: MockCardProfile) => {
     setSelectedStaff(staff);
     setPassword("");
     setShowPassword(false);
@@ -34,13 +35,33 @@ export default function Login() {
 
     setIsLoading(true);
 
-    // Simulate authenticating for premium feel
-    setTimeout(() => {
-      setIsLoading(false);
-      login(selectedStaff);
-      toast.success(`Welcome back, ${selectedStaff.name}!`);
-      navigate("/dashboard");
-    }, 800);
+    loginSession(selectedStaff.email, password)
+      .then(() => {
+        setIsLoading(false);
+        toast.success(`Welcome back, ${selectedStaff.name}!`);
+        navigate("/dashboard");
+      })
+      .catch((err: any) => {
+        setIsLoading(false);
+        const errMsg = err.messages?.[0] || err.message || "Invalid credentials";
+        toast.error(errMsg);
+      });
+  };
+
+  const handleDevLoginBypass = () => {
+    if (!selectedStaff) return;
+    setIsLoading(true);
+    devLoginSession(selectedStaff.roleCode)
+      .then(() => {
+        setIsLoading(false);
+        toast.success(`Bypassed authentication as ${selectedStaff.name}`);
+        navigate("/dashboard");
+      })
+      .catch((err: any) => {
+        setIsLoading(false);
+        const errMsg = err.messages?.[0] || err.message || "Dev login bypass failed";
+        toast.error(errMsg);
+      });
   };
 
   return (
@@ -204,23 +225,36 @@ export default function Login() {
                 </div>
 
                 {/* Actions */}
-                <div className="pt-2 flex gap-3">
-                  <Button
-                    variant="secondary"
-                    type="button"
-                    onClick={() => setSelectedStaff(null)}
-                    className="flex-1 text-xs py-2 bg-neutral-100 hover:bg-neutral-200 border-none rounded text-charcoal"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    type="submit"
-                    isLoading={isLoading}
-                    className="flex-1 text-xs py-2 bg-brand-teal hover:bg-brand-teal/95 text-white rounded font-bold"
-                  >
-                    Authorize Session
-                  </Button>
+                <div className="pt-2 flex flex-col gap-2">
+                  <div className="flex gap-3">
+                    <Button
+                      variant="secondary"
+                      type="button"
+                      onClick={() => setSelectedStaff(null)}
+                      className="flex-1 text-xs py-2 bg-neutral-100 hover:bg-neutral-200 border-none rounded text-charcoal"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="primary"
+                      type="submit"
+                      isLoading={isLoading}
+                      className="flex-1 text-xs py-2 bg-brand-teal hover:bg-brand-teal/95 text-white rounded font-bold"
+                    >
+                      Authorize Session
+                    </Button>
+                  </div>
+                  {import.meta.env.VITE_DEV_LOGIN !== "false" && (
+                    <Button
+                      variant="secondary"
+                      type="button"
+                      onClick={handleDevLoginBypass}
+                      isLoading={isLoading}
+                      className="w-full text-xs py-1.5 bg-brand-lime/10 hover:bg-brand-lime/20 border border-brand-lime/30 text-brand-teal font-bold rounded"
+                    >
+                      Bypass Password (Dev Login)
+                    </Button>
+                  )}
                 </div>
               </form>
             </div>

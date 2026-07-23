@@ -68,8 +68,25 @@ const ROUTE_ROLE_LIMITS: Record<string, string[]> = {
     "Sales Officer",
     "Marketing Officer",
   ],
-  "/sales": ["MD / CEO", "Accounts Lead", "Sales Officer"],
+  "/sales": ["MD / CEO", "Accounts Lead", "Sales Officer"], // Administrator removed per §6 matrix
+  "/sales/release-payout": ["MD / CEO", "Accounts Lead", "Sales Officer"],
   "/marketing": ["MD / CEO", "Marketing Officer"], // Administrator completely cut from Marketing
+  "/marketing/leads": ["MD / CEO", "Marketing Officer"],
+  "/messages": ["MD / CEO", "Administrator", "Accounts Lead"],
+  "/clients/:id/campaign": [
+    "MD / CEO",
+    "Administrator",
+    "Client Relations Officer",
+    "Sales Officer",
+  ],
+  "/clients/:id/messages": [
+    "MD / CEO",
+    "Administrator",
+    "Accounts Lead",
+    "Client Relations Officer",
+    "Sales Officer",
+  ],
+  "/accounts/audits": ["MD / CEO", "Accounts Lead"],
 };
 
 interface RoleGuardProps {
