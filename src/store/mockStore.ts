@@ -133,7 +133,7 @@ interface DataState {
     amount: number,
     isNewClient?: boolean,
     newClientData?: Partial<Client>,
-  ) => void;
+  ) => string;
   addAdjustment: (clientId: string, amount: number, details: string) => void;
   addJournalNote: (clientId: string, note: string) => void;
   toggleDocumentStatus: (
@@ -181,10 +181,10 @@ interface DataState {
 const initialClients: Client[] = [
   {
     id: "emaar",
-    name: "Emaar Marina Residence",
+    name: "Chief Amadi Chukwuemeka",
     code: "RC-3810",
     phone: "+234 803 123 4567",
-    email: "contact@emaarmarina.com",
+    email: "amadi.chukwuemeka@example.com",
     address: "Plot 14, Marina District, Lekki Phase 1, Lagos",
     productType: "Land & Property",
     journeyStage: "Payment & Setup",
@@ -268,10 +268,10 @@ const initialClients: Client[] = [
   },
   {
     id: "serene",
-    name: "Serene Hills Phase 2",
+    name: "Alhaji Ibrahim Musa",
     code: "RC-4109",
     phone: "+234 812 987 6543",
-    email: "info@serenehillsprojects.com",
+    email: "ibrahim.musa@example.com",
     address: "Sector G, Serene Hills Estate, Epe, Lagos",
     productType: "Land & Property",
     journeyStage: "Assessment",
@@ -322,10 +322,10 @@ const initialClients: Client[] = [
   },
   {
     id: "zenith",
-    name: "Zenith Global Tower",
+    name: "Dr. Folake Adebayo",
     code: "RC-8812",
     phone: "+234 706 555 1122",
-    email: "finance@zenithtower.com",
+    email: "folake.adebayo@example.com",
     address: "Block 8A, Victoria Island, Lagos",
     productType: "Investment",
     journeyStage: "Active Portfolio",
@@ -375,10 +375,10 @@ const initialClients: Client[] = [
   },
   {
     id: "coastal",
-    name: "Lagos Coastal Highway Plots",
+    name: "Engr. Babatunde Ogunlesi",
     code: "RC-7723",
     phone: "+234 905 444 3322",
-    email: "infrastructure@roladsolutions.com",
+    email: "babatunde.ogunlesi@example.com",
     address: "Coastal Road Corridor, Ibeju-Lekki, Lagos",
     productType: "Land & Property",
     journeyStage: "Subscription Form",
@@ -426,7 +426,7 @@ const initialClients: Client[] = [
 const initialProjects: Project[] = [
   {
     id: "emaar-proj-1",
-    clientName: "Emaar Marina Residence",
+    clientName: "Chief Amadi Chukwuemeka",
     landName: "Emaar Marina Plot A1",
     estateLabel: "Lekki Oceanfront Gate A",
     coordinates: "6.4281° N, 3.4219° E",
@@ -436,7 +436,7 @@ const initialProjects: Project[] = [
   },
   {
     id: "emaar-proj-2",
-    clientName: "Emaar Marina Residence",
+    clientName: "Chief Amadi Chukwuemeka",
     landName: "Emaar Marina Plot A2",
     estateLabel: "Lekki Oceanfront Gate B",
     coordinates: "6.4290° N, 3.4250° E",
@@ -446,7 +446,7 @@ const initialProjects: Project[] = [
   },
   {
     id: "serene-proj-1",
-    clientName: "Serene Hills Phase 2",
+    clientName: "Alhaji Ibrahim Musa",
     landName: "Serene Ridge Plot B4",
     estateLabel: "Serene Hills West Ridge",
     coordinates: "6.5833° N, 3.9833° E",
@@ -456,7 +456,7 @@ const initialProjects: Project[] = [
   },
   {
     id: "coastal-proj-1",
-    clientName: "Lagos Coastal Highway Plots",
+    clientName: "Engr. Babatunde Ogunlesi",
     landName: "Coastal Plot C3",
     estateLabel: "Coastal Highway Crest A",
     coordinates: "6.3980° N, 3.6521° E",
@@ -526,6 +526,16 @@ const initialLeaveRequests: LeaveRequest[] = [
 
 const initialApprovals: ApprovalItem[] = [
   {
+    id: "app-audit-0",
+    title: "Customer Audit Request: Alhaji Ibrahim Musa (RC-101)",
+    requestedBy: "Funke Adebayo (Client Relations)",
+    cost: "Accounts Audit",
+    details:
+      "Urgency: High Priority | Scope: Accounts & Ledger | Rationale: Identified variance between customer payment receipts and bank ledger settlement. Requesting formal MD clearance for audit restatement.",
+    status: "Pending",
+    clientCode: "RC-101",
+  },
+  {
     id: "app1",
     title: "Project Budget Increase: Serene Hills",
     requestedBy: "Sarah Jenkins (Finance)",
@@ -541,7 +551,7 @@ const initialApprovals: ApprovalItem[] = [
     requestedBy: "Michael Thompson (BD)",
     cost: "VETTING PASS",
     details:
-      "Onboarding clearance for Zenith Global Tower. KYC documents verified by internal compliance team.",
+      "Onboarding clearance for Dr. Folake Adebayo. KYC documents verified by internal compliance team.",
     status: "Pending",
     clientCode: "RC-8812",
   },
@@ -551,7 +561,7 @@ const initialApprovals: ApprovalItem[] = [
     requestedBy: "Tunde Alao (Site Inspector)",
     cost: "CRITICAL",
     details:
-      "Requesting immediate structural code variance waiver for Emaar Block A foundation.",
+      "Requesting immediate structural code variance waiver for Chief Amadi Chukwuemeka foundation.",
     status: "Pending",
     clientCode: "RC-3810",
   },
@@ -560,19 +570,19 @@ const initialApprovals: ApprovalItem[] = [
 const initialActivities: ActivityLog[] = [
   {
     id: "act1",
-    message: "Emaar Marina Residence payment of $280,000 logged",
+    message: "Chief Amadi Chukwuemeka payment of $280,000 logged",
     timestamp: "2026-07-12 10:15:30",
     operator: "Ngozi Eze",
   },
   {
     id: "act2",
-    message: "C of O Certificate uploaded for Serene Hills Phase 2",
+    message: "C of O Certificate uploaded for Alhaji Ibrahim Musa",
     timestamp: "2026-07-10 14:32:00",
     operator: "Adaobi Rolad",
   },
   {
     id: "act3",
-    message: "Client record initialized for Lagos Coastal Highway Plots",
+    message: "Client record initialized for Engr. Babatunde Ogunlesi",
     timestamp: "2026-06-28 09:12:00",
     operator: "Chuka Rolad",
   },
@@ -582,7 +592,7 @@ const initialCommissions: CommissionItem[] = [
   {
     id: "comm-1",
     clientId: "emaar",
-    clientName: "Emaar Marina Residence",
+    clientName: "Chief Amadi Chukwuemeka",
     amount: 15000,
     date: "2026-07-12 11:30:00",
     status: "Paid",
@@ -591,7 +601,7 @@ const initialCommissions: CommissionItem[] = [
   {
     id: "comm-2",
     clientId: "serene",
-    clientName: "Serene Hills Phase 2",
+    clientName: "Alhaji Ibrahim Musa",
     amount: 25000,
     date: "2026-07-15 14:22:15",
     status: "Pending",
@@ -603,7 +613,7 @@ const initialRois: RoiItem[] = [
   {
     id: "roi-1",
     clientId: "zenith",
-    clientName: "Zenith Global Tower",
+    clientName: "Dr. Folake Adebayo",
     amount: 45000,
     date: "2026-07-04 09:00:00",
     details: "ROI Dividend allocation for Zenith Global Portfolio",
@@ -715,17 +725,19 @@ export const useMockStore = create<DataState>((set) => ({
   },
 
   logPayment: (clientId, invoiceId, amount, isNewClient, newClientData) => {
+    let finalClientId = clientId;
+    if (isNewClient && newClientData) {
+      finalClientId =
+        newClientData.name?.toLowerCase().replace(/[^a-z0-9]/g, "-") ||
+        `client-${Date.now()}`;
+    }
     set((s) => {
       let updatedClients = [...s.clients];
-      let finalClientId = clientId;
 
       if (isNewClient && newClientData) {
         const codeNum = Math.floor(1000 + Math.random() * 9000);
         const code = `RC-${codeNum}`;
-        const id =
-          newClientData.name?.toLowerCase().replace(/[^a-z0-9]/g, "-") ||
-          `client-${Date.now()}`;
-        finalClientId = id;
+        const id = finalClientId;
 
         const newClient: Client = {
           id,
@@ -821,6 +833,7 @@ export const useMockStore = create<DataState>((set) => ({
 
       return { clients: nextClients };
     });
+    return finalClientId;
   },
 
   addAdjustment: (clientId, amount, details) => {

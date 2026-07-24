@@ -139,6 +139,7 @@ interface AuthState {
   role: Role | null;
   organization: Organization | null;
   isAuthenticated: boolean;
+  isHydrating: boolean;
   user: CompatUser | null; // UI compatibility layer
 
   setSession: (
@@ -153,99 +154,148 @@ interface AuthState {
   logout: () => void;
 }
 
-// Read token from sessionStorage for refresh-safe caching per §2
+// Read token, user, role from sessionStorage for refresh-safe caching
 const getStoredToken = () => sessionStorage.getItem("rolad_access_token");
+const getStoredUser = (): CompatUser | null => {
+  try {
+    const raw = sessionStorage.getItem("rolad_compat_user");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+const getStoredRole = (): Role | null => {
+  try {
+    const raw = sessionStorage.getItem("rolad_role");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+const getStoredStaff = (): StaffProfile | null => {
+  try {
+    const raw = sessionStorage.getItem("rolad_staff");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
-export const useAuthStore = create<AuthState>((set, get) => ({
-  accessToken: getStoredToken(),
-  staff: null,
-  role: null,
-  organization: null,
-  isAuthenticated: !!getStoredToken(),
-  user: null,
+export const useAuthStore = create<AuthState>((set, get) => {
+  const initialToken = getStoredToken();
+  const initialUser = getStoredUser();
+  const initialRole = getStoredRole();
+  const initialStaff = getStoredStaff();
 
-  setSession: (token, staff, role, org = null) => {
-    sessionStorage.setItem("rolad_access_token", token);
-    const compatUser: CompatUser = {
-      id: staff.id,
-      name: `${staff.firstName} ${staff.lastName}`,
-      role: role.label,
-      email: staff.email,
-      photo: staff.avatarUrl || "",
-    };
-    set({
-      accessToken: token,
-      staff,
-      role,
-      organization: org,
-      isAuthenticated: true,
-      user: compatUser,
-    });
-  },
+  return {
+    accessToken: initialToken,
+    staff: initialStaff,
+    role: initialRole,
+    organization: null,
+    isAuthenticated: !!initialToken,
+    isHydrating: !!(initialToken && !initialUser),
+    user: initialUser,
 
-  hydrateSession: async () => {
-    const token = get().accessToken;
-    if (!token) {
-      get().logout();
-      return;
-    }
-    try {
-      // Call GET /auth/me per §2 to hydrate the app shell configuration
-      const meData = await client.get<any, MeResponse>("/auth/me");
+    setSession: (token, staff, role, org = null) => {
+      sessionStorage.setItem("rolad_access_token", token);
+      sessionStorage.setItem("rolad_staff", JSON.stringify(staff));
+      sessionStorage.setItem("rolad_role", JSON.stringify(role));
       const compatUser: CompatUser = {
-        id: meData.staff.id,
-        name: `${meData.staff.firstName} ${meData.staff.lastName}`,
-        role: meData.role.label,
-        email: meData.staff.email,
-        photo: meData.staff.avatarUrl || "",
+        id: staff.id,
+        name: `${staff.firstName} ${staff.lastName}`,
+        role: role.label,
+        email: staff.email,
+        photo: staff.avatarUrl || "",
       };
+      sessionStorage.setItem("rolad_compat_user", JSON.stringify(compatUser));
       set({
-        staff: meData.staff,
-        role: meData.role,
-        organization: meData.organization,
+        accessToken: token,
+        staff,
+        role,
+        organization: org,
         isAuthenticated: true,
+        isHydrating: false,
         user: compatUser,
       });
-    } catch (err) {
-      console.error("Token hydration failed. Logging out.", err);
-      get().logout();
-    }
-  },
+    },
 
-  loginSession: async (email, password) => {
-    // Call POST /auth/login per §2
-    const loginData = await client.post<any, LoginResponse>("/auth/login", {
-      email,
-      password,
-    });
+    hydrateSession: async () => {
+      const token = get().accessToken;
+      if (!token) {
+        get().logout();
+        return;
+      }
+      if (!get().user) {
+        set({ isHydrating: true });
+      }
+      try {
+        // Call GET /auth/me per §2 to hydrate the app shell configuration
+        const meData = await client.get<any, MeResponse>("/auth/me");
+        const compatUser: CompatUser = {
+          id: meData.staff.id,
+          name: `${meData.staff.firstName} ${meData.staff.lastName}`,
+          role: meData.role.label,
+          email: meData.staff.email,
+          photo: meData.staff.avatarUrl || "",
+        };
+        sessionStorage.setItem("rolad_staff", JSON.stringify(meData.staff));
+        sessionStorage.setItem("rolad_role", JSON.stringify(meData.role));
+        sessionStorage.setItem("rolad_compat_user", JSON.stringify(compatUser));
+        set({
+          staff: meData.staff,
+          role: meData.role,
+          organization: meData.organization,
+          isAuthenticated: true,
+          isHydrating: false,
+          user: compatUser,
+        });
+      } catch (err) {
+        console.error("Token hydration failed. Logging out.", err);
+        get().logout();
+      }
+    },
 
-    // Temporarily set session to fetch org info via /auth/me
-    sessionStorage.setItem("rolad_access_token", loginData.accessToken);
-    set({ accessToken: loginData.accessToken, isAuthenticated: true });
+    loginSession: async (email, password) => {
+      set({ isHydrating: true });
+      // Call POST /auth/login per §2
+      const loginData = await client.post<any, LoginResponse>("/auth/login", {
+        email,
+        password,
+      });
 
-    // Instantly fetch org metadata to un-pause app render
-    await get().hydrateSession();
-  },
+      // Temporarily set session to fetch org info via /auth/me
+      sessionStorage.setItem("rolad_access_token", loginData.accessToken);
+      set({ accessToken: loginData.accessToken, isAuthenticated: true });
 
-  devLoginSession: async (roleCode) => {
-    // Call POST /auth/dev-login per §7
-    const loginData = await client.post<any, LoginResponse>("/auth/dev-login", {
-      role: roleCode,
-    });
-    sessionStorage.setItem("rolad_access_token", loginData.accessToken);
-    set({ accessToken: loginData.accessToken, isAuthenticated: true });
-    await get().hydrateSession();
-  },
+      // Instantly fetch org metadata to un-pause app render
+      await get().hydrateSession();
+    },
 
-  logout: () => {
-    sessionStorage.removeItem("rolad_access_token");
-    set({
-      accessToken: null,
-      staff: null,
-      role: null,
-      organization: null,
-      isAuthenticated: false,
-      user: null,
-    });
-  },
-}));
+    devLoginSession: async (roleCode) => {
+      set({ isHydrating: true });
+      // Call POST /auth/dev-login per §7
+      const loginData = await client.post<any, LoginResponse>("/auth/dev-login", {
+        role: roleCode,
+      });
+      sessionStorage.setItem("rolad_access_token", loginData.accessToken);
+      set({ accessToken: loginData.accessToken, isAuthenticated: true });
+      await get().hydrateSession();
+    },
+
+    logout: () => {
+      sessionStorage.removeItem("rolad_access_token");
+      sessionStorage.removeItem("rolad_staff");
+      sessionStorage.removeItem("rolad_role");
+      sessionStorage.removeItem("rolad_compat_user");
+      set({
+        accessToken: null,
+        staff: null,
+        role: null,
+        organization: null,
+        isAuthenticated: false,
+        isHydrating: false,
+        user: null,
+      });
+    },
+  };
+});

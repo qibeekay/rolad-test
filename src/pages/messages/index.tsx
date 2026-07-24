@@ -11,6 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import Skeleton from "../../components/Skeleton";
+import { formatLabel } from "../../utils/formatters";
 
 export default function MessagesPage() {
   const { data, isLoading } = useGlobalMessages();
@@ -29,33 +30,33 @@ export default function MessagesPage() {
   });
 
   const getStatusBadge = (status: string) => {
-    switch (status) {
+    switch (status?.toLowerCase()) {
       case "sent":
       case "delivered":
         return (
           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-status-good bg-status-good/10 px-2 py-0.5 rounded-full">
             <CheckCircle className="w-3 h-3" />
-            {status.toUpperCase()}
+            {formatLabel(status)}
           </span>
         );
       case "draft":
         return (
           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-brand-olive bg-brand-olive/10 px-2 py-0.5 rounded-full">
             <Clock className="w-3 h-3" />
-            DRAFT
+            Draft
           </span>
         );
       case "failed":
         return (
           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-status-missed bg-status-missed/10 px-2 py-0.5 rounded-full">
             <AlertTriangle className="w-3 h-3" />
-            FAILED
+            Failed
           </span>
         );
       default:
         return (
           <span className="text-[10px] font-bold text-muted-gray bg-neutral-100 px-2 py-0.5 rounded-full">
-            {status?.toUpperCase() || "UNKNOWN"}
+            {formatLabel(status) || "Unknown"}
           </span>
         );
     }
@@ -160,11 +161,11 @@ export default function MessagesPage() {
                       {msg.clientId || "—"}
                     </td>
                     <td className="px-6 py-4 font-semibold">
-                      <div className="capitalize">
-                        {msg.messageType?.replace("_", " ")}
+                      <div>
+                        {formatLabel(msg.messageType)}
                       </div>
                       <div className="text-[10px] text-muted-gray uppercase tracking-wider mt-0.5">
-                        {msg.channel}
+                        {formatLabel(msg.channel)}
                       </div>
                     </td>
                     <td className="px-6 py-4 max-w-md">

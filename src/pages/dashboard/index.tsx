@@ -135,49 +135,21 @@ export default function Dashboard() {
   });
 
   // Calculate live KPI metrics
-  const activeClientsCount = kpiData?.activeClients ?? filteredClients.length;
+  const activeClientsCount = kpiData?.activeClients ?? 0;
 
   const totalPortfolioValue = kpiData?.portfolioValueKobo
     ? toNaira(kpiData.portfolioValueKobo)
-    : filteredClients.reduce(
-        (sum: number, c: any) => sum + c.paid + c.outstanding,
-        0,
-      );
+    : 0;
 
   const valueAtRisk = kpiData?.valueAtRiskKobo
     ? toNaira(kpiData.valueAtRiskKobo)
-    : filteredClients.reduce((sum: number, c: any) => sum + c.overdue, 0);
+    : 0;
 
   const pendingDocumentsCount =
     kpiData?.pendingDocuments !== null &&
     kpiData?.pendingDocuments !== undefined
       ? kpiData.pendingDocuments
-      : filteredClients.reduce(
-          (sum: number, c: any) =>
-            sum + c.documents.filter((d: any) => d.status === "pending").length,
-          0,
-        );
-
-  // Group clients by stage for dual pipelines
-  const landStages = [
-    "Subscription Form",
-    "Payment & Setup",
-    "Awaiting Allocation",
-    "Upcoming Handover",
-  ];
-  const investStages = [
-    "Subscription Form",
-    "Payment & Setup",
-    "Verification",
-    "Maturity",
-    "Payment Rollover",
-  ];
-
-  const getClientCountInStage = (stage: string, productType: string) => {
-    return filteredClients.filter(
-      (c: any) => c.journeyStage === stage && c.productType === productType,
-    ).length;
-  };
+      : 0;
 
   const apiLandStages = stageDistData?.landProperty;
   const apiInvestmentStages = stageDistData?.investment;
@@ -191,11 +163,7 @@ export default function Dashboard() {
             label: s.stageLabel,
             count: s.count,
           }))
-      : landStages.map((stage) => ({
-          code: stage,
-          label: stage,
-          count: getClientCountInStage(stage, "Land & Property"),
-        }));
+      : [];
 
   const investStagesList =
     apiInvestmentStages && apiInvestmentStages.length > 0
@@ -206,11 +174,7 @@ export default function Dashboard() {
             label: s.stageLabel,
             count: s.count,
           }))
-      : investStages.map((stage) => ({
-          code: stage,
-          label: stage,
-          count: getClientCountInStage(stage, "Investment"),
-        }));
+      : [];
 
   // Define headers dynamically for premium personalization
   const dashboardTitle = () => {

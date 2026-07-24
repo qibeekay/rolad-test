@@ -91,8 +91,31 @@ export interface AccountsKpis {
 export const getAccountsKpis = () =>
   client.get<any, AccountsKpis>("/accounts/kpis");
 
-export const getAccountsLedger = () =>
-  client.get<any, LedgerRow[]>("/accounts/ledger");
+export interface AccountsLedgerParams {
+  paymentStatus?: string;
+  sortBy?: string;
+}
+
+export const getAccountsLedger = async (params?: AccountsLedgerParams) => {
+  try {
+    const cleanParams: Record<string, string> = {};
+    if (params?.paymentStatus && params.paymentStatus !== "ALL" && params.paymentStatus !== "--") {
+      cleanParams.paymentStatus = params.paymentStatus;
+    }
+    if (params?.sortBy && params.sortBy !== "NONE" && params.sortBy !== "--") {
+      cleanParams.sortBy = params.sortBy;
+    }
+    const res = await client.get<any, any>("/accounts/ledger", { params: cleanParams });
+    const list = Array.isArray(res) ? res : (res as any)?.data || [];
+    return list as LedgerRow[];
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn("[MISSING ENDPOINT] GET /accounts/ledger");
+      return [];
+    }
+    throw err;
+  }
+};
 
 export const getRiskRegister = () =>
   client.get<any, RiskRegisterRow[]>("/accounts/risk-register");
@@ -121,30 +144,86 @@ export const getAccountsRoiPayouts = () =>
   client.get<any, RoiPayoutsResponse>("/accounts/roi-payouts");
 
 // Sales Fetchers
+export interface SalesKpisResponse {
+  collectedRevenueKobo: string;
+  awaitingClearanceKobo: string;
+  pipelineDeals: number;
+}
+
+export interface SalesLeaderboardRow {
+  staffId: string;
+  firstName: string;
+  lastName: string;
+  totalClients: number;
+  activeClients: number;
+  closedAmountKobo: string;
+  paidAmountKobo: string;
+  conversionRate: number;
+}
+
+export interface SalesCommissionItem {
+  id: string;
+  clientId: string;
+  clientCode: string;
+  clientName: string;
+  closureAgentId: string;
+  closureAgentName: string;
+  contractAmountKobo: string;
+  commissionAmountKobo: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface SalesCommissionsResponse {
+  data: SalesCommissionItem[];
+  totalPendingKobo?: string;
+  totalApprovedKobo?: string;
+  totalPaidKobo?: string;
+}
+
+export const getSalesKpis = () =>
+  client.get<any, SalesKpisResponse>("/sales/kpis");
+
 export const getSalesLeaderboard = () =>
   client.get<any, { data: SalesLeaderboardRow[] }>("/sales/leaderboard");
 
 export const getSalesCommissions = () =>
-  client.get<any, CommissionsResponse>("/sales/commissions");
+  client.get<any, SalesCommissionsResponse>("/sales/commissions");
 
 export const getMarketingSummary = () =>
   client.get<any, MarketingSummary>("/marketing/summary");
 
 // Accounts Audits (§8/§9)
+export type AccountsAuditType =
+  | "roi_payout"
+  | "commission_release"
+  | "commission_adjustment"
+  | "payment_logged"
+  | "commission_logged"
+  | "roi_logged"
+  | "revenue_entry";
+
 export interface AccountsAuditEntry {
   id: string;
   clientId: string;
-  clientCode: string;
-  clientName: string;
+  clientCode?: string;
+  clientName?: string;
   closureAgentId?: string;
   closureAgentName?: string;
-  type: "roi_payout" | "commission_release" | "commission_adjustment";
+  type: AccountsAuditType | string;
   amountKobo: string;
-  status: "pending" | "approved" | "paid" | "rejected";
+  status: "pending" | "approved" | "paid" | "rejected" | string;
   note?: string;
   productTypeCode?: string;
   loggedByName?: string;
   createdAt: string;
+  sourceType?: string;
+  sourceName?: string;
+  responsibleAgentId?: string;
+  responsibleAgentName?: string;
+  proofUrl?: string;
+  transactionRef?: string;
+  paymentMethod?: string;
 }
 
 export interface AccountsAuditsResponse {
@@ -156,15 +235,26 @@ export interface AccountsAuditsResponse {
 
 export interface LogAuditPayload {
   clientId: string;
-  type: "roi_payout" | "commission_release" | "commission_adjustment";
+  type: AccountsAuditType | string;
   amountKobo: string;
-  status?: "pending" | "approved" | "paid" | "rejected";
+  status?: "pending" | "approved" | "paid" | "rejected" | string;
   note?: string;
+  sourceType?: string;
+  sourceName?: string;
+  responsibleAgentId?: string;
+  proofUrl?: string;
+  transactionRef?: string;
+  paymentMethod?: string;
+  installmentNumber?: number;
 }
 
 export const getAccountsAudits = async (type?: string) => {
   try {
-    return await client.get<any, AccountsAuditsResponse>("/accounts/audits", { params: { type } });
+    const params: Record<string, string> = {};
+    if (type && type !== "all" && type !== "ALL" && type !== "--") {
+      params.type = type;
+    }
+    return await client.get<any, AccountsAuditsResponse>("/accounts/audits", { params });
   } catch (err: any) {
     if (err?.statusCode === 404) {
       console.warn("[MISSING ENDPOINT] GET /accounts/audits for Accounts Audits List");
@@ -180,6 +270,73 @@ export const logAccountsAudit = async (payload: LogAuditPayload) => {
   } catch (err: any) {
     if (err?.statusCode === 404) {
       console.warn("[MISSING ENDPOINT] POST /accounts/audits for Log Audit Entry");
+    }
+    throw err;
+  }
+};
+
+export const logAccountPayment = async (payload: LogAuditPayload) => {
+  try {
+    return await client.post<any, AccountsAuditEntry>("/accounts/log-payment", payload);
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn("[MISSING ENDPOINT] POST /accounts/log-payment for Log Payment Entry");
+    }
+    throw err;
+  }
+};
+
+export const logAccountCommission = async (payload: LogAuditPayload) => {
+  try {
+    return await client.post<any, AccountsAuditEntry>("/accounts/log-commission", payload);
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn("[MISSING ENDPOINT] POST /accounts/log-commission for Log Commission Entry");
+    }
+    throw err;
+  }
+};
+
+export const logAccountRoi = async (payload: LogAuditPayload) => {
+  try {
+    return await client.post<any, AccountsAuditEntry>("/accounts/log-roi", payload);
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn("[MISSING ENDPOINT] POST /accounts/log-roi for Log ROI Entry");
+    }
+    throw err;
+  }
+};
+
+export const logAccountRevenue = async (payload: LogAuditPayload) => {
+  try {
+    return await client.post<any, AccountsAuditEntry>("/accounts/log-revenue", payload);
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn("[MISSING ENDPOINT] POST /accounts/log-revenue for Log Revenue Entry");
+    }
+    throw err;
+  }
+};
+
+export const getAccountAuditById = async (id: string) => {
+  try {
+    return await client.get<any, AccountsAuditEntry>(`/accounts/audits/${id}`);
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn(`[MISSING ENDPOINT] GET /accounts/audits/${id}`);
+      return null;
+    }
+    throw err;
+  }
+};
+
+export const updateAccountAuditStatus = async (id: string, status: string) => {
+  try {
+    return await client.patch<any, AccountsAuditEntry>(`/accounts/audits/${id}/status`, { status });
+  } catch (err: any) {
+    if (err?.statusCode === 404) {
+      console.warn(`[MISSING ENDPOINT] PATCH /accounts/audits/${id}/status`);
     }
     throw err;
   }

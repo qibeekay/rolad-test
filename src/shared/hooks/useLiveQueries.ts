@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as dbApi from "../../api/endpoints/dashboard";
 import * as acApi from "../../api/endpoints/accounts";
 import * as hrApi from "../../api/endpoints/hr";
+import * as adminApi from "../../api/endpoints/admin";
 
 // ==========================================
 // 1. Dashboard Query Hooks
@@ -72,7 +73,7 @@ export function useMarkNotificationReadMutation() {
 // ==========================================
 // 3. Approvals Hooks (Management page overrides)
 // ==========================================
-export function useApprovals(status: "pending" | "approved" | "rejected" = "pending") {
+export function useApprovals(status: "pending" | "approved" | "rejected" | "all" | string = "pending") {
   return useQuery({
     queryKey: ["approvals-list", status],
     queryFn: () => dbApi.getApprovals(status),
@@ -114,10 +115,13 @@ export function useAccountsKpis(enabled: boolean = true) {
   });
 }
 
-export function useAccountsLedger(enabled: boolean = true) {
+export function useAccountsLedger(
+  params?: { paymentStatus?: string; sortBy?: string },
+  enabled: boolean = true,
+) {
   return useQuery({
-    queryKey: ["accounts-ledger"],
-    queryFn: () => acApi.getAccountsLedger(),
+    queryKey: ["accounts-ledger", params],
+    queryFn: () => acApi.getAccountsLedger(params),
     enabled,
   });
 }
@@ -149,6 +153,14 @@ export function useAccountsRoiPayouts(enabled: boolean = true) {
 // ==========================================
 // 5. Sales Query Hooks
 // ==========================================
+export function useSalesKpis(enabled: boolean = true) {
+  return useQuery({
+    queryKey: ["sales-kpis"],
+    queryFn: () => acApi.getSalesKpis(),
+    enabled,
+  });
+}
+
 export function useSalesLeaderboard(enabled: boolean = true) {
   return useQuery({
     queryKey: ["sales-leaderboard"],
@@ -193,6 +205,81 @@ export function useLogAccountsAuditMutation() {
       queryClient.invalidateQueries({ queryKey: ["accounts-kpis"] });
       queryClient.invalidateQueries({ queryKey: ["accounts-roi-payouts"] });
       queryClient.invalidateQueries({ queryKey: ["accounts-commissions"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-ledger"] });
+    },
+  });
+}
+
+export function useLogAccountPaymentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: acApi.logAccountPayment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts-audits"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-kpis"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-ledger"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
+    },
+  });
+}
+
+export function useLogAccountCommissionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: acApi.logAccountCommission,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts-audits"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-commissions"] });
+      queryClient.invalidateQueries({ queryKey: ["sales-commissions"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-kpis"] });
+    },
+  });
+}
+
+export function useLogAccountRoiMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: acApi.logAccountRoi,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts-audits"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-roi-payouts"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-kpis"] });
+    },
+  });
+}
+
+export function useLogAccountRevenueMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: acApi.logAccountRevenue,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts-audits"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-kpis"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-ledger"] });
+      queryClient.invalidateQueries({ queryKey: ["marketing-kpis"] });
+    },
+  });
+}
+
+export function useAccountAuditById(id: string, enabled: boolean = true) {
+  return useQuery({
+    queryKey: ["account-audit-by-id", id],
+    queryFn: () => acApi.getAccountAuditById(id),
+    enabled: Boolean(id) && enabled,
+  });
+}
+
+export function useUpdateAccountAuditStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      acApi.updateAccountAuditStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts-audits"] });
+      queryClient.invalidateQueries({ queryKey: ["account-audit-by-id"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-kpis"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-commissions"] });
+      queryClient.invalidateQueries({ queryKey: ["sales-commissions"] });
     },
   });
 }
@@ -317,5 +404,106 @@ export function useProjects(enabled: boolean = true) {
     queryKey: ["projects"],
     queryFn: () => dbApi.getProjects(),
     enabled,
+  });
+}
+
+// ==========================================
+// 6. Admin Governance Suite Query & Mutation Hooks
+// ==========================================
+
+export function useAdminLogistics(status: string = "--", enabled: boolean = true) {
+  return useQuery({
+    queryKey: ["admin-logistics", status],
+    queryFn: () => adminApi.getAdminLogistics(status),
+    enabled,
+  });
+}
+
+export function useCreateAdminLogisticsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.createAdminLogistics,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-logistics"] });
+      queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
+    },
+  });
+}
+
+export function useUpdateAdminLogisticsStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status, rejectionReason }: { id: string; status: "approved" | "rejected"; rejectionReason?: string }) =>
+      adminApi.patchAdminLogisticsStatus(id, { status, rejectionReason }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-logistics"] });
+      queryClient.invalidateQueries({ queryKey: ["approvals"] });
+    },
+  });
+}
+
+export function useAdminClearance(status: string = "--", enabled: boolean = true) {
+  return useQuery({
+    queryKey: ["admin-clearance", status],
+    queryFn: () => adminApi.getAdminClearance(status),
+    enabled,
+  });
+}
+
+export function useCreateAdminClearanceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.createAdminClearance,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-clearance"] });
+      queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
+    },
+  });
+}
+
+export function useUpdateAdminClearanceStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status, rejectionReason }: { id: string; status: "approved" | "rejected"; rejectionReason?: string }) =>
+      adminApi.patchAdminClearanceStatus(id, { status, rejectionReason }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-clearance"] });
+      queryClient.invalidateQueries({ queryKey: ["approvals"] });
+    },
+  });
+}
+
+export function useAdminMilestoneUpdates(status: string = "--", enabled: boolean = true) {
+  return useQuery({
+    queryKey: ["admin-milestone-updates", status],
+    queryFn: () => adminApi.getAdminMilestoneUpdates(status),
+    enabled,
+  });
+}
+
+export function useCreateAdminMilestoneUpdateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.createAdminMilestoneUpdate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-milestone-updates"] });
+      queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+}
+
+export function useUpdateAdminMilestoneStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status, rejectionReason }: { id: string; status: "approved" | "rejected"; rejectionReason?: string }) =>
+      adminApi.patchAdminMilestoneStatus(id, { status, rejectionReason }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-milestone-updates"] });
+      queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
   });
 }

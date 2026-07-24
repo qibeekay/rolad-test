@@ -12,6 +12,7 @@ import {
   useMarketingKpis,
 } from "../../shared/hooks/useLiveQueries";
 import { formatNaira, toKoboInt } from "../../shared/money";
+import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
 import {
   Megaphone,
@@ -56,9 +57,9 @@ export default function MarketingDashboard() {
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [campaignInput, setCampaignInput] = useState("");
   const [agentInput, setAgentInput] = useState("");
-  const { data: marketingLeadsData } = useMarketingLeads();
-  const { data: marketingCampaignsData } = useMarketingCampaigns();
-  const { data: marketingKpisData } = useMarketingKpis();
+  const { data: marketingLeadsData, isLoading: isLeadsLoading } = useMarketingLeads();
+  const { data: marketingCampaignsData, isLoading: isCampaignsLoading } = useMarketingCampaigns();
+  const { data: marketingKpisData, isLoading: isKpisLoading } = useMarketingKpis();
   const createCampaignMutation = useCreateMarketingCampaignMutation();
   const [showLeadGenDrawer, setShowLeadGenDrawer] = useState(false);
 
@@ -206,61 +207,40 @@ export default function MarketingDashboard() {
     0,
   );
 
-  const apiLeads = marketingLeadsData?.data || [];
-  const displayLeads =
-    apiLeads.length > 0
-      ? apiLeads.map((lead: any, idx: number) => ({
-          id: lead.clientCode || `lead-${idx}`,
-          name: lead.clientName,
-          code: lead.clientCode,
-          productType: lead.category,
-          campaignDetails: lead.campaignName || lead.referralSource || "",
-          closureAgent: lead.salesAgent || "",
-          journeyStage: lead.stage,
-          isApiLead: true,
-        }))
-      : filteredClients.map((c: any) => ({
-          id: c.id,
-          name: c.name,
-          code: c.code,
-          productType: c.productType,
-          campaignDetails: c.campaignDetails || "",
-          closureAgent: c.closureAgent || "",
-          journeyStage: c.journeyStage || c.stage || "Active",
-          isApiLead: false,
-        }));
+  const apiLeads = Array.isArray(marketingLeadsData)
+    ? marketingLeadsData
+    : marketingLeadsData?.data || [];
+  const displayLeads = apiLeads.map((lead: any, idx: number) => ({
+    id: lead.clientCode || `lead-${idx}`,
+    name: lead.clientName,
+    code: lead.clientCode,
+    productType: lead.category,
+    campaignDetails: lead.campaignName || lead.referralSource || "",
+    closureAgent: lead.salesAgent || "",
+    journeyStage: lead.stage,
+    isApiLead: true,
+  }));
 
-  const totalLeadsCount = marketingLeadsData?.totalLeads ?? totalCampaignLeads;
+  const totalLeadsCount =
+    marketingKpisData?.totalLeads ?? marketingLeadsData?.totalLeads ?? apiLeads.length;
 
-  const apiCampaigns = marketingCampaignsData?.data || [];
-  const displayCampaigns =
-    apiCampaigns.length > 0
-      ? apiCampaigns.map((camp: any) => ({
-          id: camp.id,
-          name: camp.name,
-          channel: camp.channel,
-          spendFormatted: formatNaira(camp.spendKobo),
-          leads: camp.leadsGenerated,
-          conversions: camp.conversions,
-          costPerLeadFormatted: formatNaira(camp.costPerLeadKobo),
-          createdBy: camp.createdByStaffName || "Chuka Rolad",
-          createdAt: camp.createdAt
-            ? camp.createdAt.split("T")[0]
-            : "2026-07-22",
-          status: "Active",
-        }))
-      : filteredCampaigns.map((c: any) => ({
-          id: c.id,
-          name: c.name,
-          channel: c.channel,
-          spendFormatted: `₦${c.spend.toLocaleString()}`,
-          leads: c.leads,
-          conversions: Math.round(c.leads * 0.1),
-          costPerLeadFormatted: `₦${(c.leads > 0 ? c.spend / c.leads : 0).toFixed(2)}`,
-          createdBy: "Chuka Rolad",
-          createdAt: c.startDate || "2026-07-22",
-          status: c.status,
-        }));
+  const apiCampaigns = Array.isArray(marketingCampaignsData)
+    ? marketingCampaignsData
+    : marketingCampaignsData?.data || [];
+  const displayCampaigns = apiCampaigns.map((camp: any) => ({
+    id: camp.id,
+    name: camp.name,
+    channel: camp.channel,
+    spendFormatted: formatNaira(camp.spendKobo),
+    leads: camp.leadsGenerated,
+    conversions: camp.conversions,
+    costPerLeadFormatted: formatNaira(camp.costPerLeadKobo),
+    createdBy: camp.createdByStaffName || "Chuka Rolad",
+    createdAt: camp.createdAt
+      ? camp.createdAt.split("T")[0]
+      : "2026-07-22",
+    status: "Active",
+  }));
 
   const acquiredClients = filteredClients.length;
   const averageCAC =
@@ -428,7 +408,22 @@ export default function MarketingDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-warm text-xs text-charcoal">
-                  {displayLeads.map((client: any) => {
+                  {isLeadsLoading ? (
+                    Array.from({ length: 4 }).map((_, i) => (
+                      <tr key={i}>
+                        <td colSpan={6} className="px-6 py-3.5">
+                          <Skeleton className="h-4 w-full" />
+                        </td>
+                      </tr>
+                    ))
+                  ) : displayLeads.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-6 text-center italic text-muted-gray">
+                        No marketing leads registered.
+                      </td>
+                    </tr>
+                  ) : (
+                    displayLeads.map((client: any) => {
                     const isEditing = editingClientId === client.id;
                     return (
                       <tr
@@ -500,7 +495,8 @@ export default function MarketingDashboard() {
                         )}
                       </tr>
                     );
-                  })}
+                  })
+                )}
                 </tbody>
               </table>
             </div>
@@ -556,7 +552,23 @@ export default function MarketingDashboard() {
               )}
             </div>
             <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
-              {displayCampaigns.map((camp: any) => (
+              {isCampaignsLoading ? (
+                Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="p-3 border border-border-warm rounded bg-neutral-50/20 space-y-2"
+                  >
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3 w-1/2" />
+                    <Skeleton className="h-3 w-full" />
+                  </div>
+                ))
+              ) : displayCampaigns.length === 0 ? (
+                <p className="text-xs italic text-muted-gray py-4 text-center">
+                  No marketing campaigns logged yet.
+                </p>
+              ) : (
+                displayCampaigns.map((camp: any) => (
                 <div
                   key={camp.id}
                   className="p-3 border border-border-warm rounded bg-neutral-50/20 text-xs space-y-1"
@@ -584,7 +596,8 @@ export default function MarketingDashboard() {
                     <span>Cost/Lead: {camp.costPerLeadFormatted}</span>
                   </div>
                 </div>
-              ))}
+              ))
+            )}
             </div>
           </div>
         </div>
@@ -840,6 +853,7 @@ export default function MarketingDashboard() {
                 <Button
                   variant="primary"
                   type="submit"
+                  isLoading={createCampaignMutation.isPending}
                   className="bg-brand-teal text-white hover:bg-brand-teal/95 font-bold"
                 >
                   Save Campaign

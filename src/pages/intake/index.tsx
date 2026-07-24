@@ -9,6 +9,7 @@ import {
 import { uploadFile } from "../../api/endpoints/uploads";
 import { bulkUploadClients, getBulkUploadTemplateBlob } from "../../api/endpoints/bulk-upload";
 import { toast } from "../../utils/toast";
+import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import {
@@ -55,6 +56,13 @@ export default function Intake() {
   const [estateLabel, setEstateLabel] = useState("Lekki Oceanfront Gate B");
   const [coordinates, setCoordinates] = useState("6.4290° N, 3.4250° E");
   const [campaignDetails, setCampaignDetails] = useState("");
+
+  // Rejection modal state
+  const [rejectingProspect, setRejectingProspect] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [rejectProspectReason, setRejectProspectReason] = useState("");
 
   const handleIntakeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,8 +152,16 @@ export default function Intake() {
       toast.error("Authorization Denied: Read-only access cannot reject leads.");
       return;
     }
-    const reason = prompt(`Provide rejection reason for "${name}":`);
-    if (!reason) return;
+    setRejectingProspect({ id, name });
+    setRejectProspectReason("");
+  };
+
+  const handleConfirmRejectProspect = () => {
+    if (!rejectingProspect) return;
+    const { id, name } = rejectingProspect;
+    const reason =
+      rejectProspectReason.trim() ||
+      "Incomplete documentation / rejected during intake vetting";
 
     toast.info(`Rejecting ${name}...`);
     rejectIntakeMutation.mutate(
@@ -153,11 +169,12 @@ export default function Intake() {
       {
         onSuccess: () => {
           toast.info(`Prospect "${name}" rejected and removed.`);
+          setRejectingProspect(null);
         },
         onError: (err: any) => {
           toast.error(err.messages?.[0] || "Rejection action failed.");
         },
-      }
+      },
     );
   };
 
@@ -554,9 +571,20 @@ export default function Intake() {
 
           <div className="flex-1 space-y-4 overflow-y-auto max-h-[500px] pr-1">
             {isLoading ? (
-              <div className="text-center py-10 text-xs font-semibold text-muted-gray">
-                Loading buffer leads...
-              </div>
+              Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="border border-border-warm rounded-lg p-4 bg-neutral-50 space-y-3"
+                >
+                  <Skeleton className="h-5 w-1/2" />
+                  <Skeleton className="h-3.5 w-3/4" />
+                  <Skeleton className="h-3.5 w-2/3" />
+                  <div className="flex gap-2 pt-2 border-t border-border-warm/60">
+                    <Skeleton className="h-7 flex-1" />
+                    <Skeleton className="h-7 flex-1" />
+                  </div>
+                </div>
+              ))
             ) : prospects.length === 0 ? (
               <div className="text-center py-10">
                 <ShieldCheck className="w-10 h-10 text-brand-olive/40 mx-auto mb-2" />
@@ -608,20 +636,25 @@ export default function Intake() {
 
                   {!isReadOnly ? (
                     <div className="flex gap-2 pt-1 border-t border-border-warm/60">
-                      <button
+                      <Button
+                        size="sm"
+                        variant="secondary"
                         onClick={() => handleRejectProspect(prospect.id, prospect.fullName)}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold text-status-missed bg-status-missed/5 hover:bg-status-missed/10 rounded cursor-pointer border-none"
+                        className="flex-1 py-1 text-[10px] font-bold text-status-missed bg-status-missed/5 hover:bg-status-missed/10 border-none"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5 mr-1" />
                         <span>Block</span>
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        isLoading={confirmIntakeMutation.isPending}
                         onClick={() => handleApproveProspect(prospect.id, prospect.fullName)}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold text-white bg-brand-teal hover:bg-brand-teal/95 rounded cursor-pointer border-none"
+                        className="flex-1 py-1 text-[10px] font-bold text-white bg-brand-teal hover:bg-brand-teal/95"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5 mr-1" />
                         <span>Approve</span>
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="text-center pt-1.5 border-t border-border-warm/60">
@@ -636,6 +669,57 @@ export default function Intake() {
           </div>
         </div>
       </div>
+
+      {/* Prospect Rejection Modal */}
+      {rejectingProspect && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-white border border-border-warm rounded-2xl p-6 max-w-md w-full shadow-2xl relative text-xs font-semibold animate-scale-up">
+            <button
+              onClick={() => setRejectingProspect(null)}
+              className="absolute top-4 right-4 text-muted-gray hover:text-charcoal cursor-pointer p-1 rounded-full hover:bg-neutral-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2 pb-3 border-b border-border-warm mb-4">
+              <X className="w-5 h-5 text-status-missed" />
+              <h3 className="font-serif text-base font-bold text-status-missed">
+                Reject Prospective Lead
+              </h3>
+            </div>
+            <p className="text-charcoal font-bold mb-1 text-sm">
+              "{rejectingProspect.name}"
+            </p>
+            <p className="text-muted-gray mb-4">
+              Please specify the rejection justification reason for declining this prospect:
+            </p>
+            <textarea
+              required
+              rows={3}
+              value={rejectProspectReason}
+              onChange={(e) => setRejectProspectReason(e.target.value)}
+              placeholder="Enter rejection reason / compliance issue..."
+              className="w-full p-3 border border-border-warm rounded text-charcoal outline-none focus:border-status-missed font-medium bg-white"
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-border-warm mt-4">
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() => setRejectingProspect(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleConfirmRejectProspect}
+                isLoading={rejectIntakeMutation.isPending}
+                className="bg-status-missed border-status-missed hover:bg-status-missed/95 text-white font-bold"
+              >
+                Confirm Rejection
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

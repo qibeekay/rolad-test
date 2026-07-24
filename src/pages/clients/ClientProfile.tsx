@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
+import { useMockStore } from "../../store/mockStore";
 import {
   useClientProfile,
   useClientJourney,
@@ -48,6 +49,7 @@ import {
   ArrowRight,
   X,
   ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 
 export default function ClientProfile() {
@@ -100,6 +102,12 @@ export default function ClientProfile() {
     range: "all",
   });
 
+  const {
+    submitApprovalRequest,
+    logActivity,
+    approvals: allApprovals,
+  } = useMockStore();
+
   // Balance Adjustment Form State
   const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [adjustInstallment, setAdjustInstallment] = useState<number>(1);
@@ -109,8 +117,11 @@ export default function ClientProfile() {
   // Customer Audit Request State
   const [showAuditModal, setShowAuditModal] = useState(false);
   const [auditDepartment, setAuditDepartment] = useState<
-    "Accounts" | "Admin" | "Projects"
+    "Accounts" | "Admin" | "Projects" | "Legal"
   >("Accounts");
+  const [auditUrgency, setAuditUrgency] = useState<
+    "Routine" | "High Priority" | "Urgent / Escalate"
+  >("High Priority");
   const [auditParams, setAuditParams] = useState("");
 
   // Claim Business State
@@ -207,14 +218,26 @@ export default function ClientProfile() {
   }
 
   // Compat parameters mapping
-  const clientName = client.fullName;
-  const clientCode = client.clientCode;
-  const clientPhone = client.phone;
+  const clientName = client.fullName || client.name || "—";
+  const clientCode = client.clientCode || client.code || "—";
+  const clientPhone = client.phone || "—";
   const clientEmail = client.email || "—";
-  const clientAddress = client.residentialAddress || "—";
-  const clientProductType = client.productTypeLabel;
-  const clientJourneyStage = client.currentStageLabel;
-  const clientPaymentStatus = client.paymentStatus;
+  const clientAddress = client.residentialAddress || client.address || "—";
+  const clientProductType =
+    client.productTypeLabel || client.productType || "Land & Property";
+  const clientJourneyStage =
+    client.currentStageLabel || client.journeyStage || "—";
+  const clientPaymentStatus = client.paymentStatus || "—";
+
+  const auditForThisClient = allApprovals.find(
+    (a) =>
+      (a.clientCode === clientCode ||
+        a.clientCode === client.id ||
+        a.title.includes(clientCode) ||
+        a.title.includes(clientName)) &&
+      (a.title.toLowerCase().includes("audit") ||
+        a.cost?.toLowerCase().includes("audit")),
+  );
   const clientPaid = paymentsData?.summary?.paid
     ? toNaira(paymentsData.summary.paid)
     : 0;
@@ -548,6 +571,36 @@ export default function ClientProfile() {
     setDraftedMessage(msg);
   };
 
+  const handleAuditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auditParams.trim()) {
+      toast.error("Please enter the audit rationale and parameters.");
+      return;
+    }
+
+    submitApprovalRequest({
+      title: `Customer Audit Request: ${clientName} (${clientCode})`,
+      requestedBy: `${user?.name || role} (Client Relations)`,
+      cost: `${auditDepartment} Audit`,
+      details: `Urgency: ${auditUrgency} | Scope: ${auditDepartment} | Rationale: ${auditParams}`,
+      clientCode: clientCode,
+    });
+
+    logActivity(
+      `Submitted Customer Audit Request for client "${clientName}" (${clientCode}) [${auditDepartment} - ${auditUrgency}]`,
+      user?.name || role,
+    );
+
+    toast.success(
+      `Customer audit request for ${clientName} submitted to MD / CEO for executive review.`,
+    );
+
+    setShowAuditModal(false);
+    setAuditParams("");
+    setAuditDepartment("Accounts");
+    setAuditUrgency("High Priority");
+  };
+
   // Reconciled paymentStatusMeta mapping
   const statusMeta = paymentStatusMeta(clientPaymentStatus as any);
 
@@ -579,6 +632,23 @@ export default function ClientProfile() {
             <span className="font-sans text-[9px] font-extrabold uppercase bg-brand-olive text-white px-2 py-0.5 rounded tracking-wide">
               {clientProductType}
             </span>
+            {auditForThisClient &&
+              (auditForThisClient.status === "Approved" ? (
+                <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  MD Audit Approved
+                </span>
+              ) : auditForThisClient.status === "Pending" ? (
+                <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                  Audit Pending MD Review
+                </span>
+              ) : (
+                <span className="bg-red-50 text-red-800 border border-red-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                  Audit Rejected
+                </span>
+              ))}
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-brand-lime animate-pulse" />
           </div>
           <h1 className="font-serif text-2xl font-extrabold text-charcoal tracking-wide">
@@ -642,6 +712,15 @@ export default function ClientProfile() {
             Claim Business
           </Button>
         )}
+
+        {/* Customer Audit Request button for Client Relations & Team Members */}
+        <Button
+          variant="secondary"
+          onClick={() => setShowAuditModal(true)}
+          className="border border-brand-teal text-brand-teal hover:bg-brand-teal/5 font-bold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-2xs"
+        >
+          <span>Request Customer Audit</span>
+        </Button>
 
         {/* Stage transitions updating panel */}
         <div className="flex flex-wrap gap-2.5">
@@ -1344,6 +1423,130 @@ export default function ClientProfile() {
                   className="bg-brand-teal text-white font-bold"
                 >
                   Submit Adjustment
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Audit Request Modal */}
+      {showAuditModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-white border border-border-warm rounded-2xl p-6 max-w-lg w-full shadow-2xl relative text-xs font-semibold animate-scale-up">
+            <button
+              onClick={() => setShowAuditModal(false)}
+              className="absolute top-4 right-4 text-muted-gray hover:text-charcoal cursor-pointer p-1 rounded-full hover:bg-neutral-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2.5 mb-4 pb-3 border-b border-border-warm/60">
+              <ShieldAlert className="w-5 h-5 text-brand-teal" />
+              <div>
+                <h3 className="font-serif text-lg font-bold text-brand-teal uppercase tracking-wider">
+                  Request Customer Audit
+                </h3>
+                <p className="text-[10px] text-muted-gray">
+                  Initiate formal audit review routed to MD / CEO executive desk
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleAuditSubmit} className="space-y-4">
+              {/* Target Client Summary Box */}
+              <div className="p-3 bg-neutral-50 border border-border-warm rounded-lg flex justify-between items-center">
+                <div>
+                  <span className="font-mono text-[10px] text-brand-teal font-bold block">
+                    {clientCode}
+                  </span>
+                  <span className="font-serif font-bold text-charcoal text-sm">
+                    {clientName}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[9px] text-muted-gray uppercase block font-bold">
+                    Current Stage
+                  </span>
+                  <span className="text-xs font-bold text-brand-olive">
+                    {clientJourneyStage}
+                  </span>
+                </div>
+              </div>
+
+              {/* Department / Scope Selector */}
+              <div>
+                <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                  Audit Department & Scope
+                </label>
+                <Select
+                  options={[
+                    { value: "Accounts", label: "Accounts & Ledger Audit" },
+                    { value: "Admin", label: "Admin & Identity Vetting" },
+                    {
+                      value: "Projects",
+                      label: "Project & Allocation Verification",
+                    },
+                    { value: "Legal", label: "Legal & Documentation Audit" },
+                  ]}
+                  value={auditDepartment}
+                  onChange={(val) => setAuditDepartment(val as any)}
+                  className="w-full"
+                />
+              </div>
+
+              {/* Urgency Level Selector */}
+              <div>
+                <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                  Urgency Level
+                </label>
+                <Select
+                  options={[
+                    { value: "Routine", label: "Routine Compliance Check" },
+                    {
+                      value: "High Priority",
+                      label: "High Priority Discrepancy",
+                    },
+                    {
+                      value: "Urgent / Escalate",
+                      label: "Urgent / Executive Escalation",
+                    },
+                  ]}
+                  value={auditUrgency}
+                  onChange={(val) => setAuditUrgency(val as any)}
+                  className="w-full"
+                />
+              </div>
+
+              {/* Audit Rationale / Parameters TextArea */}
+              <div>
+                <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                  Audit Rationale & Parameters
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={auditParams}
+                  onChange={(e) => setAuditParams(e.target.value)}
+                  placeholder="Explain why this customer audit is required (e.g. variance in payment receipts, stage advancement hold, boundary verification)..."
+                  className="w-full p-3 border border-border-warm rounded focus:border-brand-teal outline-none bg-white text-charcoal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-border-warm">
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setShowAuditModal(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  type="submit"
+                  isLoading={patchClientMutation.isPending}
+                  className="bg-brand-teal hover:bg-brand-teal/95 text-white font-bold px-6 py-2 rounded-lg"
+                >
+                  Submit Audit Request
                 </Button>
               </div>
             </form>

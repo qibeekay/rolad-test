@@ -13,7 +13,7 @@ export default function Skeleton({
   width,
   height,
 }: SkeletonProps) {
-  const baseClasses = "animate-pulse bg-neutral-200/80 dark:bg-neutral-800/40 rounded";
+  const baseClasses = "animate-pulse bg-neutral-200/40 dark:bg-neutral-800/30 rounded";
 
   const variantClasses = {
     text: "h-3.5 w-full my-1 rounded-sm",

@@ -3,11 +3,18 @@ import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { useMockStore, type CommissionItem } from "../../store/mockStore";
 import Button from "../../components/Button";
+import Skeleton from "../../components/Skeleton";
 import TimeRangePicker from "../../components/TimeRangePicker";
 import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
 import { toast } from "../../utils/toast";
-import { useReleaseSalesPayoutMutation } from "../../shared/hooks/useLiveQueries";
-import { toKoboInt } from "../../shared/money";
+import {
+  useSalesKpis,
+  useSalesLeaderboard,
+  useSalesCommissions,
+  useReleaseSalesPayoutMutation,
+} from "../../shared/hooks/useLiveQueries";
+import { toKoboInt, toNaira } from "../../shared/money";
+import { formatLabel } from "../../utils/formatters";
 import {
   TrendingUp,
   DollarSign,
@@ -19,6 +26,7 @@ import {
   PieChart,
   ChevronRight,
   Lock,
+  Trophy,
 } from "lucide-react";
 
 export default function SalesDashboard() {
@@ -35,6 +43,14 @@ export default function SalesDashboard() {
   const [selectedSource, setSelectedSource] = useState<
     "Internal" | "External" | null
   >(null);
+
+  // Live Query Hooks for Sales Endpoints
+  const { data: salesKpisData, isLoading: isKpisLoading } = useSalesKpis();
+  const { data: salesLeaderboardData, isLoading: isLeaderboardLoading } =
+    useSalesLeaderboard();
+  const { data: salesCommissionsData, isLoading: isCommissionsLoading } =
+    useSalesCommissions();
+  const releasePayoutMutation = useReleaseSalesPayoutMutation();
 
   // Date Filter helper
   const filterByTime = (itemDateStr?: string) => {
@@ -60,7 +76,9 @@ export default function SalesDashboard() {
   };
 
   // Filter commissions & clients
-  const filteredCommissions = commissions.filter((c: any) => filterByTime(c.date));
+  const filteredCommissions = commissions.filter((c: any) =>
+    filterByTime(c.date),
+  );
   const filteredClients = clients.filter((c: any) => {
     if (timeRange.range === "all") return true;
     return (
@@ -69,20 +87,48 @@ export default function SalesDashboard() {
     );
   });
 
-  // Calculate earnings analytics
-  const totalEarnings = filteredCommissions
+  // Calculate local fallbacks
+  const totalEarningsFallback = filteredCommissions
     .filter((c: any) => c.status === "Paid")
     .reduce((sum: number, c: any) => sum + c.amount, 0);
 
-  const pendingCommissions = filteredCommissions
+  const pendingCommissionsFallback = filteredCommissions
     .filter((c: any) => c.status === "Pending" || c.status === "Approved")
     .reduce((sum: number, c: any) => sum + c.amount, 0);
 
-  const referredClientsCount = filteredClients.length;
+  const referredClientsCountFallback = filteredClients.length;
 
-  const releasePayoutMutation = useReleaseSalesPayoutMutation();
+  // Live KPI values
+  const collectedRevenue = salesKpisData?.collectedRevenueKobo
+    ? toNaira(salesKpisData.collectedRevenueKobo)
+    : 0;
 
-  const handleRequestPayout = (comm: CommissionItem) => {
+  const awaitingClearance = salesKpisData?.awaitingClearanceKobo
+    ? toNaira(salesKpisData.awaitingClearanceKobo)
+    : 0;
+
+  const pipelineDealsCount = salesKpisData?.pipelineDeals ?? 0;
+
+  // Live Commissions list
+  const liveCommissionsList = salesCommissionsData?.data || [];
+  const displayCommissions = liveCommissionsList.map((c: any) => ({
+    id: c.id,
+    clientId: c.clientId,
+    clientName: c.clientName || c.clientCode || "Client",
+    details: `Contract: ₦${toNaira(c.contractAmountKobo || "0").toLocaleString()} • Code: ${c.clientCode}`,
+    amount: toNaira(c.commissionAmountKobo || "0"),
+    date: c.createdAt
+      ? new Date(c.createdAt).toLocaleDateString()
+      : "2026-07-24",
+    status: formatLabel(c.status),
+    rawStatus: (c.status || "").toLowerCase(),
+    closureAgentName: c.closureAgentName || "Closure Agent",
+  }));
+
+  // Live Leaderboard list
+  const leaderboardList = salesLeaderboardData?.data || [];
+
+  const handleRequestPayout = (comm: any) => {
     releasePayoutMutation.mutate(
       {
         clientId: comm.clientId,
@@ -101,9 +147,11 @@ export default function SalesDashboard() {
           );
         },
         onError: (err: any) => {
-          toast.error(err.messages?.[0] || "Failed to submit release payout request.");
+          toast.error(
+            err.messages?.[0] || "Failed to submit release payout request.",
+          );
         },
-      }
+      },
     );
   };
 
@@ -162,15 +210,19 @@ export default function SalesDashboard() {
         <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
       </div>
 
-      {/* Earnings Breakdown Matrix */}
+      {/* Earnings Breakdown Matrix (Live API KPIs) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white border border-border-warm border-l-[3px] border-l-brand-olive p-6 rounded-lg shadow-sm">
           <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
             Collected revenue
           </p>
-          <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
-            ₦{totalEarnings.toLocaleString()}
-          </p>
+          {isKpisLoading ? (
+            <Skeleton className="h-9 w-40 mt-2" />
+          ) : (
+            <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
+              ₦{collectedRevenue.toLocaleString()}
+            </p>
+          )}
           <div className="text-brand-olive text-xs font-semibold flex items-center gap-1 mt-4">
             <Award className="w-3.5 h-3.5" />
             <span>Successfully cleared settlements</span>
@@ -181,9 +233,13 @@ export default function SalesDashboard() {
           <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase">
             Awaiting Clearance
           </p>
-          <p className="text-3xl font-bold text-brand-teal mt-2 tracking-tight">
-            ₦{pendingCommissions.toLocaleString()}
-          </p>
+          {isKpisLoading ? (
+            <Skeleton className="h-9 w-40 mt-2" />
+          ) : (
+            <p className="text-3xl font-bold text-brand-teal mt-2 tracking-tight">
+              ₦{awaitingClearance.toLocaleString()}
+            </p>
+          )}
           <div className="text-brand-teal text-xs font-semibold flex items-center gap-1 mt-4">
             <TrendingUp className="w-3.5 h-3.5" />
             <span>Pending administrative reviews</span>
@@ -194,9 +250,13 @@ export default function SalesDashboard() {
           <p className="text-[10px] tracking-wider font-bold text-muted-gray uppercase whitespace-nowrap">
             Pipeline deals
           </p>
-          <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
-            {referredClientsCount} Clients
-          </p>
+          {isKpisLoading ? (
+            <Skeleton className="h-9 w-28 mt-2" />
+          ) : (
+            <p className="text-3xl font-bold text-charcoal mt-2 tracking-tight">
+              {pipelineDealsCount} Deals
+            </p>
+          )}
           <div className="text-muted-gray text-xs font-semibold flex items-center gap-1 mt-4">
             <Users className="w-3.5 h-3.5" />
             <span>Active pipeline conversions</span>
@@ -218,89 +278,164 @@ export default function SalesDashboard() {
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
-                    <th className="px-6 py-3">Client Reference</th>
-                    <th className="px-6 py-3 text-brand-olive">Sales Agent</th>
-                    <th className="px-6 py-3">Payout Amt</th>
-                    <th className="px-6 py-3">Due Date</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-warm text-xs text-charcoal">
-                  {filteredCommissions.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="text-center py-6 italic text-muted-gray"
-                      >
-                        No commissions registered.
-                      </td>
+            {isCommissionsLoading ? (
+              <div className="p-6 space-y-3">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
+                      <th className="px-6 py-3">Client Reference</th>
+                      <th className="px-6 py-3 text-brand-olive">Sales Agent</th>
+                      <th className="px-6 py-3">Payout Amt</th>
+                      <th className="px-6 py-3">Due Date</th>
+                      <th className="px-6 py-3">Status</th>
+                      <th className="px-6 py-3 text-right">Actions</th>
                     </tr>
-                  ) : (
-                    filteredCommissions.map((comm: any) => {
-                      const client = clients.find(
-                        (c: any) => c.id === comm.clientId,
-                      );
-                      const agentName = client?.closureAgent || "No Agent";
-                      return (
-                        <tr
-                          key={comm.id}
-                          className="hover:bg-neutral-50/30 transition-colors"
+                  </thead>
+                  <tbody className="divide-y divide-border-warm text-xs text-charcoal">
+                    {displayCommissions.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="text-center py-6 italic text-muted-gray"
                         >
-                          <td className="px-6 py-3.5">
-                            <span className="font-bold block">
-                              {comm.clientName}
-                            </span>
-                            <span className="text-[10px] text-muted-gray mt-0.5 block">
-                              {comm.details}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3.5">
-                            <span className="font-semibold text-brand-olive">
-                              {agentName}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3.5 font-bold">
-                            ₦{comm.amount.toLocaleString()}
-                          </td>
-                          <td className="px-6 py-3.5 text-muted-gray font-mono text-[11px]">
-                            {comm.date}
-                          </td>
-                          <td className="px-6 py-3.5">
-                            <span
-                              className={`px-2 py-0.5 rounded font-bold text-[9px] ${
-                                comm.status === "Paid"
-                                  ? "text-brand-olive bg-brand-olive/10"
-                                  : comm.status === "Approved"
-                                    ? "text-brand-teal bg-brand-teal/10"
-                                    : "text-status-late bg-status-late/10"
-                              }`}
-                            >
-                              {comm.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3.5 text-right">
-                            {comm.status === "Pending" && (
-                              <button
-                                onClick={() => handleRequestPayout(comm)}
-                                className="px-2.5 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer transition-colors"
+                          No commissions registered.
+                        </td>
+                      </tr>
+                    ) : (
+                      displayCommissions.map((comm: any) => {
+                        const isPending =
+                          comm.rawStatus === "pending" ||
+                          comm.rawStatus === "draft";
+                        return (
+                          <tr
+                            key={comm.id}
+                            className="hover:bg-neutral-50/30 transition-colors"
+                          >
+                            <td className="px-6 py-3.5">
+                              <span className="font-bold block">
+                                {comm.clientName}
+                              </span>
+                              <span className="text-[10px] text-muted-gray mt-0.5 block">
+                                {comm.details}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3.5">
+                              <span className="font-semibold text-brand-olive">
+                                {comm.closureAgentName}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3.5 font-bold">
+                              ₦{comm.amount.toLocaleString()}
+                            </td>
+                            <td className="px-6 py-3.5 text-muted-gray font-mono text-[11px]">
+                              {comm.date}
+                            </td>
+                            <td className="px-6 py-3.5">
+                              <span
+                                className={`px-2 py-0.5 rounded font-bold text-[9px] ${
+                                  comm.rawStatus === "paid"
+                                    ? "text-brand-olive bg-brand-olive/10"
+                                    : comm.rawStatus === "approved"
+                                      ? "text-brand-teal bg-brand-teal/10"
+                                      : "text-status-late bg-status-late/10"
+                                }`}
                               >
-                                Release Payout
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                                {comm.status}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3.5 text-right">
+                              {isPending && (
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  isLoading={releasePayoutMutation.isPending}
+                                  onClick={() => handleRequestPayout(comm)}
+                                  className="text-[10px] py-1 px-2.5 font-bold"
+                                >
+                                  Release Payout
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
+
+          {/* Sales Leaderboard Section */}
+          {isLeaderboardLoading ? (
+            <div className="border-t border-border-warm bg-neutral-50/20 p-6 space-y-4">
+              <Skeleton className="h-4 w-40" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                <Skeleton className="h-20 w-full" />
+                <Skeleton className="h-20 w-full" />
+                <Skeleton className="h-20 w-full" />
+              </div>
+            </div>
+          ) : leaderboardList.length > 0 ? (
+            <div className="border-t border-border-warm bg-neutral-50/20 p-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                <h3 className="font-serif text-sm font-bold text-brand-teal">
+                  Sales Officer Leaderboard
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {leaderboardList.map((staff: any) => (
+                  <div
+                    key={staff.staffId}
+                    className="p-3 bg-white border border-border-warm rounded-lg shadow-2xs space-y-1.5"
+                  >
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-xs text-charcoal">
+                        {staff.firstName} {staff.lastName}
+                      </span>
+                      <span className="text-[10px] font-bold text-brand-olive bg-brand-olive/10 px-1.5 py-0.5 rounded">
+                        {staff.conversionRate}% Conv.
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-muted-gray space-y-0.5 font-medium">
+                      <p>
+                        Clients:{" "}
+                        <strong className="text-charcoal">
+                          {staff.activeClients} Active / {staff.totalClients}{" "}
+                          Total
+                        </strong>
+                      </p>
+                      <p>
+                        Closed Vol:{" "}
+                        <strong className="text-brand-teal">
+                          ₦
+                          {toNaira(
+                            staff.closedAmountKobo || "0",
+                          ).toLocaleString()}
+                        </strong>
+                      </p>
+                      <p>
+                        Paid Vol:{" "}
+                        <strong className="text-brand-olive">
+                          ₦
+                          {toNaira(
+                            staff.paidAmountKobo || "0",
+                          ).toLocaleString()}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* View Revenue Source Dashboard partition */}

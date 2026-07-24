@@ -72,7 +72,7 @@ const ROUTE_ROLE_LIMITS: Record<string, string[]> = {
   "/sales/release-payout": ["MD / CEO", "Accounts Lead", "Sales Officer"],
   "/marketing": ["MD / CEO", "Marketing Officer"], // Administrator completely cut from Marketing
   "/marketing/leads": ["MD / CEO", "Marketing Officer"],
-  "/messages": ["MD / CEO", "Administrator", "Accounts Lead"],
+  "/messages": [], // Disabled for all roles for now
   "/clients/:id/campaign": [
     "MD / CEO",
     "Administrator",
@@ -95,7 +95,20 @@ interface RoleGuardProps {
 }
 
 const RoleGuard = ({ path, children }: RoleGuardProps) => {
-  const { user } = useAuthStore();
+  const { user, isHydrating, accessToken } = useAuthStore();
+
+  // If session is hydrating profile data, show subtle loader instead of Access Restricted
+  if (isHydrating || (accessToken && !user)) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center select-none">
+        <div className="w-8 h-8 border-2 border-brand-teal border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-muted-gray text-xs font-medium">
+          Verifying access permissions...
+        </p>
+      </div>
+    );
+  }
+
   const role = user?.role || "";
   const allowedRoles = ROUTE_ROLE_LIMITS[path] || [];
 

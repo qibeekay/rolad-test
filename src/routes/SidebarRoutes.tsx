@@ -20,7 +20,7 @@ const Projects = lazy(() => import("../pages/projects"));
 const Management = lazy(() => import("../pages/management"));
 const SalesDashboard = lazy(() => import("../pages/sales"));
 const MarketingDashboard = lazy(() => import("../pages/marketing"));
-const Messages = lazy(() => import("../pages/messages"));
+// const Messages = lazy(() => import("../pages/messages"));
 
 export const SidebarRoutes: SidebarRoute[] = [
   {
@@ -71,10 +71,10 @@ export const SidebarRoutes: SidebarRoute[] = [
     icon: Megaphone,
     component: MarketingDashboard,
   },
-  {
-    name: "Messages",
-    path: "/messages",
-    icon: MessageSquare,
-    component: Messages,
-  },
+  // {
+  //   name: "Messages",
+  //   path: "/messages",
+  //   icon: MessageSquare,
+  //   component: Messages,
+  // },
 ];

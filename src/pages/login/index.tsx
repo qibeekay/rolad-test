@@ -13,7 +13,9 @@ export default function Login() {
   const navigate = useNavigate();
   const loginSession = useAuthStore((state) => state.loginSession);
   const devLoginSession = useAuthStore((state) => state.devLoginSession);
-  const [selectedStaff, setSelectedStaff] = useState<MockCardProfile | null>(null);
+  const [selectedStaff, setSelectedStaff] = useState<MockCardProfile | null>(
+    null,
+  );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -43,7 +45,8 @@ export default function Login() {
       })
       .catch((err: any) => {
         setIsLoading(false);
-        const errMsg = err.messages?.[0] || err.message || "Invalid credentials";
+        const errMsg =
+          err.messages?.[0] || err.message || "Invalid credentials";
         toast.error(errMsg);
       });
   };
@@ -59,7 +62,8 @@ export default function Login() {
       })
       .catch((err: any) => {
         setIsLoading(false);
-        const errMsg = err.messages?.[0] || err.message || "Dev login bypass failed";
+        const errMsg =
+          err.messages?.[0] || err.message || "Dev login bypass failed";
         toast.error(errMsg);
       });
   };
@@ -244,7 +248,7 @@ export default function Login() {
                       Authorize Session
                     </Button>
                   </div>
-                  {import.meta.env.VITE_DEV_LOGIN !== "false" && (
+                  {/* {import.meta.env.VITE_DEV_LOGIN !== "false" && (
                     <Button
                       variant="secondary"
                       type="button"
@@ -254,7 +258,7 @@ export default function Login() {
                     >
                       Bypass Password (Dev Login)
                     </Button>
-                  )}
+                  )} */}
                 </div>
               </form>
             </div>

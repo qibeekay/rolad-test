@@ -2,22 +2,13 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { useMockStore } from "../../store/mockStore";
+import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import { toast } from "../../utils/toast";
 import { useProjects } from "../../shared/hooks/useLiveQueries";
-import {
-  Compass,
-  MapPin,
-  ClipboardList,
-  CheckCircle,
-  Clock,
-  Plus,
-  Lock,
-  X,
-  Send,
-  ArrowRight,
-} from "lucide-react";
+import { Compass, MapPin, ClipboardList, Send, ArrowRight } from "lucide-react";
+import { formatLabel } from "../../utils/formatters";
 
 export default function Projects() {
   const navigate = useNavigate();
@@ -34,31 +25,30 @@ export default function Projects() {
   } = useMockStore();
 
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  const { data: projectsApiData } = useProjects();
+  const { data: projectsApiData, isLoading: isProjectsLoading } = useProjects();
 
-  const rawProjectsList = projectsApiData?.data;
-  const activeProjects =
-    rawProjectsList && rawProjectsList.length > 0
-      ? rawProjectsList.map((p: any) => ({
-          id: p.id,
-          clientId: p.clientId,
-          clientCode: p.clientCode,
-          clientName: p.clientName,
-          landName: p.location
-            ? `${p.location}${p.plot ? ` — ${p.plot}` : ""}`
-            : p.landName || p.plot || "Land Development Plot",
-          estateLabel: p.clientName
-            ? `Client: ${p.clientName} (${p.clientCode || "CLIENT"})`
-            : p.location || p.estateLabel,
-          coordinates: p.plot || p.coordinates,
-          architectural: p.architectural || "pending",
-          structural: p.structural || "pending",
-          civil: p.civil || "pending",
-          latestUpdateNote: p.latestUpdateNote,
-          latestUpdateAt: p.latestUpdateAt,
-          isComplete: p.isComplete,
-        }))
-      : projects;
+  const rawProjectsList = Array.isArray(projectsApiData)
+    ? projectsApiData
+    : projectsApiData?.data || [];
+  const activeProjects = rawProjectsList.map((p: any) => ({
+    id: p.id,
+    clientId: p.clientId,
+    clientCode: p.clientCode,
+    clientName: p.clientName,
+    landName: p.location
+      ? `${p.location}${p.plot ? ` — ${p.plot}` : ""}`
+      : p.landName || p.plot || "Land Development Plot",
+    estateLabel: p.clientName
+      ? `Client: ${p.clientName} (${p.clientCode || "CLIENT"})`
+      : p.location || p.estateLabel,
+    coordinates: p.plot || p.coordinates,
+    architectural: p.architectural || "pending",
+    structural: p.structural || "pending",
+    civil: p.civil || "pending",
+    latestUpdateNote: p.latestUpdateNote,
+    latestUpdateAt: p.latestUpdateAt,
+    isComplete: p.isComplete,
+  }));
 
   useEffect(() => {
     if (activeProjects.length > 0) {
@@ -112,7 +102,8 @@ export default function Projects() {
     updateProjectMilestone(selectedProject, editingMilestone, milestoneStatus);
 
     const projName =
-      activeProjects.find((p: any) => p.id === selectedProject)?.landName || "Project";
+      activeProjects.find((p: any) => p.id === selectedProject)?.landName ||
+      "Project";
     toast.success(
       `Milestone "${editingMilestone}" updated to "${milestoneStatus}"`,
     );
@@ -148,7 +139,27 @@ export default function Projects() {
           </div>
 
           <div className="space-y-4">
-            {activeProjects.map((project: any) => (
+            {isProjectsLoading ? (
+              Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="p-4 border border-border-warm rounded-lg space-y-3"
+                >
+                  <Skeleton className="h-5 w-1/2" />
+                  <Skeleton className="h-4 w-1/3" />
+                  <div className="grid grid-cols-3 gap-3 pt-2">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                </div>
+              ))
+            ) : activeProjects.length === 0 ? (
+              <p className="text-xs text-muted-gray italic text-center py-8">
+                No land development projects found.
+              </p>
+            ) : (
+              activeProjects.map((project: any) => (
               <div
                 key={project.id}
                 onClick={() => setSelectedProject(project.id)}
@@ -189,7 +200,7 @@ export default function Projects() {
                               : "text-muted-gray bg-neutral-100"
                         }`}
                       >
-                        {project.architectural}
+                        {formatLabel(project.architectural)}
                       </span>
                     </div>
 
@@ -206,7 +217,7 @@ export default function Projects() {
                               : "text-muted-gray bg-neutral-100"
                         }`}
                       >
-                        {project.structural}
+                        {formatLabel(project.structural)}
                       </span>
                     </div>
 
@@ -223,7 +234,7 @@ export default function Projects() {
                               : "text-muted-gray bg-neutral-100"
                         }`}
                       >
-                        {project.civil}
+                        {formatLabel(project.civil)}
                       </span>
                     </div>
                   </div>
@@ -241,12 +252,13 @@ export default function Projects() {
                             : "text-muted-gray bg-neutral-100"
                       }`}
                     >
-                      {project.civil.toUpperCase()}
+                      {formatLabel(project.civil)}
                     </span>
                   </div>
                 )}
               </div>
-            ))}
+            ))
+          )}
           </div>
         </div>
 
@@ -264,11 +276,14 @@ export default function Projects() {
 
             {selectedProject ? (
               (() => {
-                const project = (activeProjects.find((p: any) => p.id === selectedProject) || activeProjects[0]) as any;
+                const project = (activeProjects.find(
+                  (p: any) => p.id === selectedProject,
+                ) || activeProjects[0]) as any;
                 if (!project) {
                   return (
                     <div className="text-center py-20 text-muted-gray text-xs font-semibold">
-                      Select an active land development project to view milestone controls.
+                      Select an active land development project to view
+                      milestone controls.
                     </div>
                   );
                 }
@@ -484,7 +499,9 @@ export default function Projects() {
       {showActionRequestModal &&
         selectedProject &&
         (() => {
-          const currentProj = (activeProjects.find((p: any) => p.id === selectedProject) || activeProjects[0]) as any;
+          const currentProj = (activeProjects.find(
+            (p: any) => p.id === selectedProject,
+          ) || activeProjects[0]) as any;
           if (!currentProj) return null;
           const activeSubscribers = clients.filter((c: any) =>
             c.lands?.some((l: any) => l.name === currentProj.landName),
@@ -751,28 +768,42 @@ export default function Projects() {
       {showSubscribersModal &&
         selectedProject &&
         (() => {
-          const currentProj = (activeProjects.find((p: any) => p.id === selectedProject) || activeProjects[0]) as any;
+          const currentProj = (activeProjects.find(
+            (p: any) => p.id === selectedProject,
+          ) || activeProjects[0]) as any;
           if (!currentProj) return null;
-          const matchedClients = clients.filter((c: any) =>
-            c.id === currentProj.clientId ||
-            c.code === currentProj.clientCode ||
-            c.fullName === currentProj.clientName ||
-            c.lands?.some((l: any) => l.name === currentProj.landName || (currentProj.estateLabel && currentProj.estateLabel.includes(l.name)))
+          const matchedClients = clients.filter(
+            (c: any) =>
+              c.id === currentProj.clientId ||
+              c.code === currentProj.clientCode ||
+              c.fullName === currentProj.clientName ||
+              c.lands?.some(
+                (l: any) =>
+                  l.name === currentProj.landName ||
+                  (currentProj.estateLabel &&
+                    currentProj.estateLabel.includes(l.name)),
+              ),
           );
 
-          const activeSubscribers = matchedClients.length > 0
-            ? matchedClients
-            : currentProj.clientName
-              ? [{
-                  id: currentProj.clientId || currentProj.id,
-                  name: currentProj.clientName,
-                  code: currentProj.clientCode || "GENERAL",
-                  journeyStage: currentProj.civil === "completed" ? "Upcoming Handover" : "Awaiting Allocation",
-                  phone: "+234 800 000 0000",
-                  email: `${currentProj.clientName.toLowerCase().replace(/\s+/g, ".")}@example.com`,
-                  plot: currentProj.coordinates,
-                }]
-              : [];
+          const activeSubscribers =
+            matchedClients.length > 0
+              ? matchedClients
+              : currentProj.clientName
+                ? [
+                    {
+                      id: currentProj.clientId || currentProj.id,
+                      name: currentProj.clientName,
+                      code: currentProj.clientCode || "GENERAL",
+                      journeyStage:
+                        currentProj.civil === "completed"
+                          ? "Upcoming Handover"
+                          : "Awaiting Allocation",
+                      phone: "+234 800 000 0000",
+                      email: `${currentProj.clientName.toLowerCase().replace(/\s+/g, ".")}@example.com`,
+                      plot: currentProj.coordinates,
+                    },
+                  ]
+                : [];
 
           return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4">
@@ -816,7 +847,8 @@ export default function Projects() {
                             Stage: {c.journeyStage}
                           </p>
                           <p className="text-[10px] text-muted-gray">
-                            Location: {currentProj.estateLabel} • {currentProj.coordinates}
+                            Location: {currentProj.estateLabel} •{" "}
+                            {currentProj.coordinates}
                           </p>
                           {currentProj.latestUpdateNote && (
                             <p className="text-[10px] text-brand-teal font-medium">

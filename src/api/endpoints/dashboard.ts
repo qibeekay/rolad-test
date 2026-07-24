@@ -120,7 +120,7 @@ export const markNotificationRead = (id: string) =>
   client.post<any, any>(`/notifications/${id}/read`);
 
 export const getApprovals = (
-  status: "pending" | "approved" | "rejected" = "pending",
+  status: "pending" | "approved" | "rejected" | "all" | string = "pending",
 ) => client.get<any, ApprovalItem[]>("/approvals", { params: { status } });
 
 export const approveItem = (id: string, reason?: string) =>

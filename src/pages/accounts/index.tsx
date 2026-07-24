@@ -17,8 +17,18 @@ import {
   useAccountsKpis,
   useAccountsCommissions,
   useAccountsRoiPayouts,
+  useAccountsLedger,
+  useAccountsAudits,
+  useLogAccountsAuditMutation,
+  useLogAccountPaymentMutation,
+  useLogAccountCommissionMutation,
+  useLogAccountRoiMutation,
+  useLogAccountRevenueMutation,
+  useUpdateAccountAuditStatusMutation,
+  useMarketingCampaigns,
 } from "../../shared/hooks/useLiveQueries";
-import { toNaira } from "../../shared/money";
+import { useClientsList } from "../../features/clients/hooks/useClients";
+import { toNaira, toKoboInt } from "../../shared/money";
 import Skeleton from "../../components/Skeleton";
 import {
   TrendingUp,
@@ -37,6 +47,7 @@ import {
   ChevronRight,
   ClipboardList,
   ShieldCheck,
+  Filter,
 } from "lucide-react";
 
 export default function Accounts() {
@@ -62,9 +73,70 @@ export default function Accounts() {
   const { data: roiPayoutsData, isLoading: isRoiLoading } =
     useAccountsRoiPayouts();
 
+  // Payment Ledger Filter and Sorting States (matching GET /accounts/ledger API)
+  const [ledgerPaymentStatus, setLedgerPaymentStatus] = useState<string>("--");
+  const [ledgerSortBy, setLedgerSortBy] = useState<string>("--");
+  const [ledgerSearchQuery, setLedgerSearchQuery] = useState<string>("");
+
+  const { data: accountsLedgerData, isLoading: isLedgerLoading } =
+    useAccountsLedger({
+      paymentStatus: ledgerPaymentStatus,
+      sortBy: ledgerSortBy,
+    });
+
+  const { data: clientsListData } = useClientsList();
+  const { data: marketingCampaignsData } = useMarketingCampaigns();
+
+  const liveCampaignsList = Array.isArray(marketingCampaignsData)
+    ? marketingCampaignsData
+    : (marketingCampaignsData as any)?.data || [];
+
+  const liveApiClients = Array.isArray(clientsListData)
+    ? clientsListData
+    : (clientsListData as any)?.data || [];
+
+  const combinedClients = liveApiClients.map((c: any) => ({
+    id: c.id || c.clientId || c.clientCode,
+    name: c.fullName || c.name || c.clientName || "Client",
+    code: c.clientCode || c.code || c.id || "RC-000",
+    phone: c.phone || "",
+    email: c.email || "",
+    productType: c.productTypeLabel || c.productType || "Land & Property",
+    paymentStatus: c.paymentStatus || "Paid",
+    outstanding: c.outstandingKobo
+      ? toNaira(c.outstandingKobo)
+      : c.outstanding || 0,
+    overdue: c.overdueKobo ? toNaira(c.overdueKobo) : c.overdue || 0,
+    paid: c.paidKobo ? toNaira(c.paidKobo) : c.paid || 0,
+    campaignDetails:
+      c.campaignName || c.sourceName || c.campaignDetails || "Direct",
+    closureAgent: c.closureAgentName || c.closureAgent || "Closure Agent",
+    ledger: c.ledger || [
+      {
+        invoiceId: `INV-${c.clientCode || "DEFAULT"}`,
+        amount: c.outstandingKobo ? toNaira(c.outstandingKobo) : 50000,
+        dueDate: new Date().toISOString().substring(0, 10),
+        status: "Outstanding",
+      },
+    ],
+  }));
+
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
     range: "all",
   });
+
+  // Accounts Audit Trail State & Mutations
+  const [showAuditTrailDrawer, setShowAuditTrailDrawer] = useState(false);
+  const [auditTypeFilter, setAuditTypeFilter] = useState<string>("all");
+
+  const { data: accountsAuditsData, isLoading: isAuditsLoading } =
+    useAccountsAudits(auditTypeFilter);
+
+  const logAccountPaymentMutation = useLogAccountPaymentMutation();
+  const logAccountCommissionMutation = useLogAccountCommissionMutation();
+  const logAccountRoiMutation = useLogAccountRoiMutation();
+  const logAccountRevenueMutation = useLogAccountRevenueMutation();
+  const updateAuditStatusMutation = useUpdateAccountAuditStatusMutation();
 
   // Drawers and Modals States
   const [showLogPaymentDrawer, setShowLogPaymentDrawer] = useState(false);
@@ -152,45 +224,33 @@ export default function Accounts() {
     (c: any) => c.productType === "Investment",
   );
 
-  const liveCommissions = (commissionsData?.data || commissions).map(
-    (comm: any) => {
-      if (comm.commissionAmountKobo) {
-        return {
-          id: comm.id,
-          clientId: comm.clientId,
-          clientCode: comm.clientCode,
-          clientName: comm.clientName,
-          amount: toNaira(comm.commissionAmountKobo),
-          status:
-            comm.status === "paid"
-              ? "Paid"
-              : comm.status === "approved"
-                ? "Approved"
-                : "Pending",
-          details: `Closure Agent: ${comm.closureAgentName || "Unknown"}. Contract value: ₦${toNaira(comm.contractAmountKobo).toLocaleString()}`,
-          date: comm.createdAt ? comm.createdAt.split("T")[0] : "2026-07-20",
-        };
-      }
-      return comm;
-    },
-  );
+  const rawCommissions = commissionsData?.data || [];
+  const liveCommissions = rawCommissions.map((comm: any) => ({
+    id: comm.id,
+    clientId: comm.clientId,
+    clientCode: comm.clientCode,
+    clientName: comm.clientName,
+    amount: toNaira(comm.commissionAmountKobo || "0"),
+    status:
+      comm.status === "paid"
+        ? "Paid"
+        : comm.status === "approved"
+          ? "Approved"
+          : "Pending",
+    details: `Closure Agent: ${comm.closureAgentName || "Unknown"}. Contract value: ₦${toNaira(comm.contractAmountKobo || "0").toLocaleString()}`,
+    date: comm.createdAt ? comm.createdAt.split("T")[0] : "2026-07-20",
+  }));
 
-  const liveRois = (roiPayoutsData?.data || rois).map(
-    (roi: any, idx: number) => {
-      if (roi.roiAmountKobo) {
-        return {
-          id: roi.clientId + "-" + idx,
-          clientId: roi.clientId,
-          clientName: roi.clientName,
-          amount: toNaira(roi.roiAmountKobo),
-          details: `ROI installment payout for ${roi.clientCode || "Investment"}. Contract value: ₦${toNaira(roi.contractAmountKobo).toLocaleString()}`,
-          status: roi.status,
-          date: roi.dueDate || "2026-07-21",
-        };
-      }
-      return roi;
-    },
-  );
+  const rawRois = roiPayoutsData?.data || [];
+  const liveRois = rawRois.map((roi: any, idx: number) => ({
+    id: (roi.clientId || "roi") + "-" + idx,
+    clientId: roi.clientId,
+    clientName: roi.clientName,
+    amount: toNaira(roi.roiAmountKobo || "0"),
+    details: `ROI installment payout for ${roi.clientCode || "Investment"}. Contract value: ₦${toNaira(roi.contractAmountKobo || "0").toLocaleString()}`,
+    status: roi.status,
+    date: roi.dueDate || "2026-07-21",
+  }));
 
   const filteredCommissions = liveCommissions.filter((c: any) =>
     filterByTime(c.date),
@@ -269,19 +329,19 @@ export default function Accounts() {
 
   // Search matching client logic
   const matchedClients = searchQuery.trim()
-    ? clients.filter(
-        (c) =>
+    ? combinedClients.filter(
+        (c: any) =>
           c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           c.code.toLowerCase().includes(searchQuery.toLowerCase()),
       )
     : [];
 
-  const handleSelectClient = (c: Client) => {
+  const handleSelectClient = (c: any) => {
     setSelectedClientId(c.id);
     setSearchQuery(`${c.name} (${c.code})`);
     setPayInvoiceId("");
     // Autofill first outstanding invoice amount
-    const firstOutstanding = c.ledger.find((l) => l.status !== "Paid");
+    const firstOutstanding = c.ledger?.find((l: any) => l.status !== "Paid");
     if (firstOutstanding) {
       setPayInvoiceId(firstOutstanding.invoiceId);
       setPaymentAmount(firstOutstanding.amount.toString());
@@ -297,7 +357,9 @@ export default function Accounts() {
         return;
       }
       const amtVal = parseFloat(paymentAmount.replace(/[^0-9.]/g, ""));
-      logPayment(
+      const amountKobo = toKoboInt(amtVal).toString();
+
+      const createdClientId = logPayment(
         "",
         `INV-INIT-${Math.floor(100 + Math.random() * 900)}`,
         amtVal,
@@ -312,12 +374,60 @@ export default function Accounts() {
           campaignDetails: newClientCampaignDetails,
         },
       );
-      toast.success(
-        `Onboarded client "${newClientName}" & recorded payment of ₦${amtVal.toLocaleString()} successfully.`,
-      );
-      logActivity(
-        `Direct onboarded client "${newClientName}" via ledger entry (₦${amtVal.toLocaleString()})`,
-        user?.name || role,
+
+      const rawOrigin = getRevenueOrigin(newClientCampaignDetails);
+      const derivedSourceType = newClientCampaignDetails
+        ? rawOrigin === "Internal"
+          ? "internal_campaign"
+          : "external_referral"
+        : "direct";
+
+      logAccountPaymentMutation.mutate(
+        {
+          clientId:
+            createdClientId ||
+            newClientName.toLowerCase().replace(/[^a-z0-9]/g, "-"),
+          type: "payment_logged",
+          amountKobo,
+          status: "approved",
+          note: `Onboarded ${newClientName} via direct ledger entry`,
+          sourceType: derivedSourceType,
+          sourceName: newClientCampaignDetails || "Direct Onboarding",
+          proofUrl: uploadedReceipt ? uploadedReceipt.name : undefined,
+          transactionRef: `TXN-${Date.now()}`,
+          paymentMethod: "bank_transfer",
+        },
+        {
+          onSuccess: () => {
+            toast.success(
+              `Onboarded client "${newClientName}" & recorded payment of ₦${amtVal.toLocaleString()} successfully.`,
+            );
+            logActivity(
+              `Direct onboarded client "${newClientName}" via ledger entry (₦${amtVal.toLocaleString()})`,
+              user?.name || role,
+            );
+            setShowLogPaymentDrawer(false);
+            setSelectedClientId("");
+            setSearchQuery("");
+            setPayInvoiceId("");
+            setPaymentAmount("");
+            setIsNewClient(false);
+            setNewClientName("");
+            setNewClientPhone("");
+            setNewClientEmail("");
+            setNewClientEstateLabel("");
+            setNewClientCoordinates("");
+            setNewClientCampaignDetails("");
+            setUploadedReceipt(null);
+          },
+          onError: (err: any) => {
+            toast.error(
+              err.messages?.[0] ||
+                err.message ||
+                "Failed to record payment with backend server.",
+            );
+          },
+        },
       );
     } else {
       if (!selectedClientId || !payInvoiceId || !paymentAmount.trim()) {
@@ -325,32 +435,73 @@ export default function Accounts() {
         return;
       }
       const amtVal = parseFloat(paymentAmount.replace(/[^0-9.]/g, ""));
-      logPayment(selectedClientId, payInvoiceId, amtVal);
-      const cName =
-        clients.find((c) => c.id === selectedClientId)?.name || "Client";
-      toast.success(
-        `Logged payment receipt of ₦${amtVal.toLocaleString()} for ${cName}`,
+      const amountKobo = toKoboInt(amtVal).toString();
+
+      const targetClient = combinedClients.find(
+        (c: any) => c.id === selectedClientId,
       );
-      logActivity(
-        `Recorded payment receipt of ₦${amtVal.toLocaleString()} for client "${cName}" (Invoice: ${payInvoiceId})`,
-        user?.name || role,
+      const rawOrigin = getRevenueOrigin(targetClient?.campaignDetails);
+      const derivedSourceType = targetClient?.campaignDetails
+        ? rawOrigin === "Internal"
+          ? "internal_campaign"
+          : "external_referral"
+        : "direct";
+
+      const cName =
+        combinedClients.find((c: any) => c.id === selectedClientId)?.name ||
+        "Client";
+
+      logAccountPaymentMutation.mutate(
+        {
+          clientId: selectedClientId,
+          type: "payment_logged",
+          amountKobo,
+          status: "approved",
+          note: `Payment receipt logged for Invoice ${payInvoiceId}`,
+          sourceType: derivedSourceType,
+          sourceName:
+            targetClient?.campaignDetails ||
+            targetClient?.closureAgent ||
+            "Direct",
+          responsibleAgentId: targetClient?.closureAgent,
+          proofUrl: uploadedReceipt ? uploadedReceipt.name : undefined,
+          transactionRef: `TXN-${Date.now()}`,
+          paymentMethod: "bank_transfer",
+        },
+        {
+          onSuccess: () => {
+            logPayment(selectedClientId, payInvoiceId, amtVal);
+            toast.success(
+              `Logged payment receipt of ₦${amtVal.toLocaleString()} for ${cName}`,
+            );
+            logActivity(
+              `Recorded payment receipt of ₦${amtVal.toLocaleString()} for client "${cName}" (Invoice: ${payInvoiceId})`,
+              user?.name || role,
+            );
+            setShowLogPaymentDrawer(false);
+            setSelectedClientId("");
+            setSearchQuery("");
+            setPayInvoiceId("");
+            setPaymentAmount("");
+            setIsNewClient(false);
+            setNewClientName("");
+            setNewClientPhone("");
+            setNewClientEmail("");
+            setNewClientEstateLabel("");
+            setNewClientCoordinates("");
+            setNewClientCampaignDetails("");
+            setUploadedReceipt(null);
+          },
+          onError: (err: any) => {
+            toast.error(
+              err.messages?.[0] ||
+                err.message ||
+                "Failed to log payment receipt with backend server.",
+            );
+          },
+        },
       );
     }
-
-    // Reset log states
-    setShowLogPaymentDrawer(false);
-    setSelectedClientId("");
-    setSearchQuery("");
-    setPayInvoiceId("");
-    setPaymentAmount("");
-    setIsNewClient(false);
-    setNewClientName("");
-    setNewClientPhone("");
-    setNewClientEmail("");
-    setNewClientEstateLabel("");
-    setNewClientCoordinates("");
-    setNewClientCampaignDetails("");
-    setUploadedReceipt(null);
   };
 
   // Handle Commission Log
@@ -361,26 +512,49 @@ export default function Accounts() {
       return;
     }
     const amtVal = parseFloat(commAmount.replace(/[^0-9.]/g, ""));
-    const cName = clients.find((c) => c.id === commClientId)?.name || "Client";
-    logCommission({
-      clientId: commClientId,
-      clientName: cName,
-      amount: amtVal,
-      date: new Date().toISOString().replace("T", " ").substring(0, 19),
-      status: "Pending",
-      details: commDetails,
-    });
-    toast.success(
-      `Logged sales commission of ₦${amtVal.toLocaleString()} for client ${cName}`,
+    const amountKobo = toKoboInt(amtVal).toString();
+    const cName =
+      combinedClients.find((c: any) => c.id === commClientId)?.name || "Client";
+
+    logAccountCommissionMutation.mutate(
+      {
+        clientId: commClientId,
+        type: "commission_logged",
+        amountKobo,
+        status: "pending",
+        note: commDetails,
+      },
+      {
+        onSuccess: () => {
+          logCommission({
+            clientId: commClientId,
+            clientName: cName,
+            amount: amtVal,
+            date: new Date().toISOString().replace("T", " ").substring(0, 19),
+            status: "Pending",
+            details: commDetails,
+          });
+          toast.success(
+            `Logged sales commission of ₦${amtVal.toLocaleString()} for client ${cName}`,
+          );
+          logActivity(
+            `Generated commission line item (₦${amtVal.toLocaleString()}) for client "${cName}"`,
+            user?.name || role,
+          );
+          setShowCommissionModal(false);
+          setCommClientId("");
+          setCommAmount("");
+          setCommDetails("");
+        },
+        onError: (err: any) => {
+          toast.error(
+            err.messages?.[0] ||
+              err.message ||
+              "Failed to log commission entry with backend server.",
+          );
+        },
+      },
     );
-    logActivity(
-      `Generated commission line item (₦${amtVal.toLocaleString()}) for client "${cName}"`,
-      user?.name || role,
-    );
-    setShowCommissionModal(false);
-    setCommClientId("");
-    setCommAmount("");
-    setCommDetails("");
   };
 
   // Handle Allocation Down Payment Verification
@@ -453,25 +627,107 @@ export default function Accounts() {
     );
   }
 
-  // Aggregate sorted invoices
-  const ledgerRows = filteredClients.flatMap((c) =>
-    c.ledger.map((l) => ({
-      ...l,
-      clientId: c.id,
-      clientName: c.name,
-      clientCode: c.code,
-    })),
-  );
+  // Process Live API or Mock Store Ledger rows with filtering & sorting
+  const liveLedgerList = Array.isArray(accountsLedgerData)
+    ? accountsLedgerData
+    : (accountsLedgerData as any)?.data || [];
 
-  const sortedLedgerRows = [...ledgerRows].sort((a, b) => {
-    const statusOrder: Record<string, number> = {
-      Missed: 0,
-      Late: 1,
-      Outstanding: 2,
-      Paid: 3,
-    };
-    return (statusOrder[a.status] || 0) - (statusOrder[b.status] || 0);
-  });
+  const rawLedgerRows =
+    liveLedgerList.length > 0
+      ? liveLedgerList.map((row: any) => ({
+          id: row.clientId,
+          clientId: row.clientId,
+          clientName: row.fullName,
+          clientCode: row.clientCode,
+          invoiceId: `INV-${row.clientCode}`,
+          dueDate: "2026-07-31",
+          amount:
+            toNaira(row.outstandingKobo || "0") || toNaira(row.paidKobo || "0"),
+          paidAmount: toNaira(row.paidKobo || "0"),
+          outstandingAmount: toNaira(row.outstandingKobo || "0"),
+          overdueAmount: toNaira(row.overdueKobo || "0"),
+          productType:
+            row.productTypeLabel || row.productTypeCode || "Land & Property",
+          status: row.paymentStatus || "ON_TRACK",
+        }))
+      : filteredClients.flatMap((c) =>
+          c.ledger.map((l) => ({
+            ...l,
+            id: c.id,
+            clientId: c.id,
+            clientName: c.name,
+            clientCode: c.code,
+            productType: c.productType || "Land & Property",
+            paidAmount: l.status === "Paid" ? l.amount : 0,
+            outstandingAmount: l.status === "Outstanding" ? l.amount : 0,
+            overdueAmount:
+              l.status === "Missed" || l.status === "Late" ? l.amount : 0,
+            status:
+              l.status === "Paid"
+                ? "ON_TRACK"
+                : l.status === "Outstanding"
+                  ? "DUE_SOON"
+                  : l.status === "Late"
+                    ? "LATE"
+                    : "MISSED",
+          })),
+        );
+
+  const displayLedgerRows = rawLedgerRows
+    .filter((row: any) => {
+      const matchesSearch =
+        !ledgerSearchQuery.trim() ||
+        row.clientName
+          .toLowerCase()
+          .includes(ledgerSearchQuery.toLowerCase()) ||
+        row.clientCode
+          .toLowerCase()
+          .includes(ledgerSearchQuery.toLowerCase()) ||
+        (row.invoiceId &&
+          row.invoiceId
+            .toLowerCase()
+            .includes(ledgerSearchQuery.toLowerCase()));
+
+      let matchesStatus = true;
+      if (
+        ledgerPaymentStatus &&
+        ledgerPaymentStatus !== "--" &&
+        ledgerPaymentStatus !== "ALL"
+      ) {
+        const st = row.status.toUpperCase();
+        const target = ledgerPaymentStatus.toUpperCase();
+        if (target === "ON_TRACK")
+          matchesStatus =
+            st === "ON_TRACK" || st === "PAID" || st === "ON TRACK";
+        else if (target === "DUE_SOON")
+          matchesStatus =
+            st === "DUE_SOON" || st === "OUTSTANDING" || st === "DUE SOON";
+        else if (target === "LATE") matchesStatus = st === "LATE";
+        else if (target === "MISSED")
+          matchesStatus = st === "MISSED" || st === "OVERDUE";
+        else matchesStatus = st === target;
+      }
+
+      return matchesSearch && matchesStatus;
+    })
+    .sort((a: any, b: any) => {
+      if (ledgerSortBy === "overdue") {
+        return (b.overdueAmount || 0) - (a.overdueAmount || 0);
+      }
+      if (ledgerSortBy === "outstanding") {
+        return (b.outstandingAmount || 0) - (a.outstandingAmount || 0);
+      }
+      const statusPriority: Record<string, number> = {
+        MISSED: 0,
+        LATE: 1,
+        DUE_SOON: 2,
+        ON_TRACK: 3,
+      };
+      return (
+        (statusPriority[a.status.toUpperCase()] ?? 4) -
+        (statusPriority[b.status.toUpperCase()] ?? 4)
+      );
+    });
 
   // Split Revenue Source: Campaign mapping details (Internal vs External origin)
   // Internal: Summer Instagram, Google Search
@@ -567,6 +823,15 @@ export default function Accounts() {
               </Button>
             </>
           )}
+
+          <Button
+            variant="secondary"
+            icon={<ClipboardList className="w-4 h-4 text-brand-teal" />}
+            onClick={() => setShowAuditTrailDrawer(true)}
+            className="bg-brand-teal/10 text-brand-teal hover:bg-brand-teal/20 border-none font-bold text-xs py-2 px-4 rounded-lg"
+          >
+            Audit Trail Log
+          </Button>
 
           <Button
             variant="secondary"
@@ -754,81 +1019,184 @@ export default function Accounts() {
         <div
           className={`${role === "Accounts Lead" ? "lg:col-span-3" : "lg:col-span-2"} bg-white border border-border-warm rounded-lg shadow-sm overflow-hidden`}
         >
-          <div className="px-6 py-4 border-b border-border-warm bg-neutral-50/50 flex justify-between items-center">
-            <h2 className="font-serif text-lg font-bold text-brand-teal">
-              Detailed Transaction Ledger
-            </h2>
+          <div className="px-6 py-4 border-b border-border-warm bg-neutral-50/50 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <h2 className="font-serif text-lg font-bold text-brand-teal">
+                Detailed Transaction Ledger
+              </h2>
+              <p className="text-[11px] text-muted-gray mt-0.5">
+                Sortable client settlement ledger & payment health monitor.
+              </p>
+            </div>
+
+            {/* Swagger API Query Filter Controls */}
+            <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+              {/* Search Bar */}
+              <div className="relative flex-1 md:w-44">
+                <Search className="w-3.5 h-3.5 text-muted-gray absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Filter name or code..."
+                  value={ledgerSearchQuery}
+                  onChange={(e) => setLedgerSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 border border-border-warm rounded text-xs outline-none focus:border-brand-teal bg-white font-medium"
+                />
+              </div>
+
+              {/* paymentStatus Dropdown */}
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <span className="text-[10px] uppercase font-bold text-muted-gray hidden sm:inline">
+                  Payment Status:
+                </span>
+                <select
+                  value={ledgerPaymentStatus}
+                  onChange={(e) => setLedgerPaymentStatus(e.target.value)}
+                  className="px-2.5 py-1.5 border border-border-warm rounded text-xs bg-white text-charcoal outline-none focus:border-brand-teal font-medium cursor-pointer"
+                >
+                  <option value="--">All Payment Statuses</option>
+                  <option value="ON_TRACK">On Track</option>
+                  <option value="DUE_SOON">Due Soon</option>
+                  <option value="LATE">Late</option>
+                  <option value="MISSED">Missed</option>
+                </select>
+              </div>
+
+              {/* sortBy Dropdown */}
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <span className="text-[10px] uppercase font-bold text-muted-gray hidden sm:inline">
+                  Sort By:
+                </span>
+                <select
+                  value={ledgerSortBy}
+                  onChange={(e) => setLedgerSortBy(e.target.value)}
+                  className="px-2.5 py-1.5 border border-border-warm rounded text-xs bg-white text-charcoal outline-none focus:border-brand-teal font-medium cursor-pointer"
+                >
+                  <option value="--">Default Sorting</option>
+                  <option value="overdue">Overdue Amount</option>
+                  <option value="outstanding">Outstanding Amount</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           {role === "MD / CEO" || role === "Accounts Lead" ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
-                    <th className="px-6 py-3">Client / Project</th>
-                    <th className="px-6 py-3">Invoice ID</th>
-                    <th className="px-6 py-3">Due Date</th>
-                    <th className="px-6 py-3">Amount</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Receipt</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-warm text-xs text-charcoal">
-                  {sortedLedgerRows.map((row, i) => (
-                    <tr
-                      key={i}
-                      className="hover:bg-neutral-50/50 transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <span className="font-bold text-charcoal block">
-                          {row.clientName}
-                        </span>
-                        <span className="text-[10px] text-muted-gray mt-0.5 block">
-                          Code: {row.clientCode}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 font-mono text-[11px] text-muted-gray font-semibold">
-                        {row.invoiceId}
-                      </td>
-                      <td className="px-6 py-4 text-muted-gray">
-                        {row.dueDate}
-                      </td>
-                      <td className="px-6 py-4 font-bold">
-                        ₦{row.amount.toLocaleString()}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded font-bold text-[9px] ${
-                            row.status === "Paid"
-                              ? "text-brand-olive bg-brand-olive/10"
-                              : row.status === "Outstanding"
-                                ? "text-brand-teal bg-brand-teal/10"
-                                : "text-status-missed bg-status-missed/10"
-                          }`}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        {row.status === "Paid" ? (
-                          <Button
-                            size="sm"
-                            variant="outlined"
-                            onClick={() => setSelectedReceiptRow(row)}
-                            className="text-[10px] py-1 px-2.5 hover:bg-brand-teal hover:text-white"
-                          >
-                            View Receipt
-                          </Button>
-                        ) : (
-                          <span className="text-[10px] text-muted-gray/50 italic">
-                            N/A
-                          </span>
-                        )}
-                      </td>
+              {isLedgerLoading ? (
+                <div className="p-6 space-y-3">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : displayLedgerRows.length === 0 ? (
+                <div className="p-12 text-center text-muted-gray">
+                  <ClipboardList className="w-10 h-10 mx-auto mb-3 opacity-30 text-brand-teal" />
+                  <p className="text-sm font-semibold">
+                    No payment ledger records match your filter parameters.
+                  </p>
+                  <p className="text-xs mt-1">
+                    Try selecting a different status or clear search query.
+                  </p>
+                </div>
+              ) : (
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
+                      <th className="px-6 py-3">Client Profile</th>
+                      <th className="px-6 py-3">Product Type</th>
+                      <th className="px-6 py-3">Paid Amount</th>
+                      <th className="px-6 py-3">Outstanding</th>
+                      <th className="px-6 py-3">Overdue</th>
+                      <th className="px-6 py-3">Payment Status</th>
+                      <th className="px-6 py-3 text-right">Receipt</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border-warm text-xs text-charcoal">
+                    {displayLedgerRows.map((row: any, i: number) => {
+                      const isPaid =
+                        row.status.toUpperCase() === "ON_TRACK" ||
+                        row.status.toUpperCase() === "PAID";
+                      return (
+                        <tr
+                          key={row.id + "-" + i}
+                          className="hover:bg-neutral-50/50 transition-colors"
+                        >
+                          <td className="px-6 py-4">
+                            <span className="font-bold text-charcoal block">
+                              {row.clientName}
+                            </span>
+                            <span className="text-[10px] text-brand-teal font-mono mt-0.5 block">
+                              Code: {row.clientCode}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-muted-gray font-semibold">
+                            {row.productType}
+                          </td>
+                          <td className="px-6 py-4 font-mono font-bold text-brand-olive">
+                            ₦{row.paidAmount.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-4 font-mono font-bold text-charcoal">
+                            ₦{row.outstandingAmount.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-4 font-mono font-bold text-status-missed">
+                            ₦{row.overdueAmount.toLocaleString()}
+                          </td>
+                          <td className="px-6 py-4">
+                            {(() => {
+                              const st = row.status.toUpperCase();
+                              if (st === "ON_TRACK" || st === "PAID") {
+                                return (
+                                  <span className="px-2.5 py-0.5 rounded font-bold text-[9px] text-brand-olive bg-brand-olive/10 inline-flex items-center gap-1">
+                                    <CheckCircle className="w-3 h-3" />
+                                    On Track
+                                  </span>
+                                );
+                              }
+                              if (st === "DUE_SOON" || st === "OUTSTANDING") {
+                                return (
+                                  <span className="px-2.5 py-0.5 rounded font-bold text-[9px] text-brand-teal bg-brand-teal/10 inline-flex items-center gap-1">
+                                    <Clock className="w-3 h-3" />
+                                    Due Soon
+                                  </span>
+                                );
+                              }
+                              if (st === "LATE") {
+                                return (
+                                  <span className="px-2.5 py-0.5 rounded font-bold text-[9px] text-status-late bg-status-late/10 inline-flex items-center gap-1">
+                                    <AlertCircle className="w-3 h-3" />
+                                    Late
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span className="px-2.5 py-0.5 rounded font-bold text-[9px] text-status-missed bg-status-missed/10 inline-flex items-center gap-1">
+                                  <AlertCircle className="w-3 h-3" />
+                                  Missed
+                                </span>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            {isPaid ? (
+                              <Button
+                                size="sm"
+                                variant="outlined"
+                                onClick={() => setSelectedReceiptRow(row)}
+                                className="text-[10px] py-1 px-2.5 hover:bg-brand-teal hover:text-white"
+                              >
+                                View Receipt
+                              </Button>
+                            ) : (
+                              <span className="text-[10px] text-muted-gray/50 italic">
+                                N/A
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
             </div>
           ) : (
             <div className="p-5 text-center text-xs text-muted-gray bg-neutral-50/30">
@@ -913,11 +1281,11 @@ export default function Accounts() {
               <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
                 <MoneyIcon className="w-5 h-5 text-brand-teal" />
                 <h3 className="font-serif text-lg font-bold text-brand-teal">
-                  Log Payments Drawer
+                  Log Payments
                 </h3>
               </div>
 
-              <div className="flex items-center gap-4 py-2 border-b border-border-warm">
+              {/* <div className="flex items-center gap-4 py-2 border-b border-border-warm">
                 <label className="flex items-center gap-2 text-xs font-bold text-charcoal cursor-pointer">
                   <input
                     type="checkbox"
@@ -929,7 +1297,7 @@ export default function Accounts() {
                     Record payment for client not already in the system
                   </span>
                 </label>
-              </div>
+              </div> */}
 
               <form
                 onSubmit={handlePaymentLogSubmit}
@@ -957,7 +1325,7 @@ export default function Accounts() {
                     {/* Search Suggestions */}
                     {matchedClients.length > 0 && !selectedClientId && (
                       <div className="border border-border-warm rounded bg-white shadow-lg max-h-40 overflow-y-auto mt-1 divide-y divide-border-warm">
-                        {matchedClients.map((c) => (
+                        {matchedClients.map((c: any) => (
                           <div
                             key={c.id}
                             onClick={() => handleSelectClient(c)}
@@ -1067,16 +1435,34 @@ export default function Accounts() {
 
                     <div>
                       <label className="text-[9px] uppercase font-bold text-muted-gray block mb-0.5">
-                        Campaign details
+                        Attributed Campaign / Source
                       </label>
-                      <input
-                        type="text"
-                        value={newClientCampaignDetails}
-                        onChange={(e) =>
-                          setNewClientCampaignDetails(e.target.value)
-                        }
-                        placeholder="Instagram Promo 2026..."
-                        className="w-full px-2 py-1.5 border border-border-warm rounded outline-none bg-white"
+                      <Select
+                        options={[
+                          {
+                            value: "Direct",
+                            label: "Direct Attribution / Organic",
+                          },
+                          ...liveCampaignsList.map((c: any) => ({
+                            value: c.name || c.id,
+                            label: `${c.name || "Campaign"} (${c.channel || "Marketing"})`,
+                          })),
+                          {
+                            value: "Instagram Promo 2026",
+                            label: "Instagram Promo 2026",
+                          },
+                          {
+                            value: "Google Search Land Ads",
+                            label: "Google Search Land Ads",
+                          },
+                          {
+                            value: "Corporate Broker Referral",
+                            label: "Corporate Broker Referral",
+                          },
+                        ]}
+                        value={newClientCampaignDetails || "Direct"}
+                        onChange={(val) => setNewClientCampaignDetails(val)}
+                        className="w-full"
                       />
                     </div>
                   </div>
@@ -1091,10 +1477,10 @@ export default function Accounts() {
                     <Select
                       options={[
                         { value: "", label: "Choose invoice..." },
-                        ...(clients
-                          .find((c) => c.id === selectedClientId)
-                          ?.ledger.filter((l) => l.status !== "Paid")
-                          .map((l) => ({
+                        ...(combinedClients
+                          .find((c: any) => c.id === selectedClientId)
+                          ?.ledger.filter((l: any) => l.status !== "Paid")
+                          .map((l: any) => ({
                             value: l.invoiceId,
                             label: `${l.invoiceId} (₦${l.amount.toLocaleString()} - ${l.status})`,
                           })) || []),
@@ -1103,10 +1489,10 @@ export default function Accounts() {
                       onChange={(val) => {
                         setPayInvoiceId(val);
                         const invAmt =
-                          clients
-                            .find((c) => c.id === selectedClientId)
-                            ?.ledger.find((l) => l.invoiceId === val)?.amount ||
-                          0;
+                          combinedClients
+                            .find((c: any) => c.id === selectedClientId)
+                            ?.ledger.find((l: any) => l.invoiceId === val)
+                            ?.amount || 0;
                         setPaymentAmount(invAmt.toString());
                       }}
                       className="w-full"
@@ -1171,7 +1557,8 @@ export default function Accounts() {
                   <Button
                     variant="primary"
                     type="submit"
-                    className="bg-brand-teal hover:bg-brand-teal/95 text-white font-bold py-2 px-6 rounded-lg"
+                    isLoading={logAccountPaymentMutation.isPending}
+                    className="bg-brand-teal hover:bg-brand-teal/95 text-white font-bold py-2 px-6 rounded-lg disabled:opacity-50"
                   >
                     Save Payment Logs
                   </Button>
@@ -1207,7 +1594,7 @@ export default function Accounts() {
                 <Select
                   options={[
                     { value: "", label: "Select client..." },
-                    ...clients.map((c) => ({
+                    ...combinedClients.map((c: any) => ({
                       value: c.id,
                       label: `${c.name} (${c.code})`,
                     })),
@@ -1256,7 +1643,8 @@ export default function Accounts() {
                 <Button
                   variant="primary"
                   type="submit"
-                  className="bg-brand-teal text-white"
+                  isLoading={logAccountCommissionMutation.isPending}
+                  className="bg-brand-teal text-white disabled:opacity-50"
                 >
                   Generate line item
                 </Button>
@@ -1444,6 +1832,255 @@ export default function Accounts() {
               className="w-full mt-6 py-2"
             >
               Close View
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* DRAWER PANE: Accounts Audit Trail Log (GET /api/v1/accounts/audits) */}
+      {showAuditTrailDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-charcoal/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white border-l border-border-warm h-full max-w-xl w-full shadow-2xl p-8 flex flex-col justify-between animate-slide-in relative">
+            <button
+              onClick={() => setShowAuditTrailDrawer(false)}
+              className="absolute top-4 right-4 text-muted-gray hover:text-charcoal cursor-pointer p-1 rounded-full hover:bg-neutral-100"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-6 flex-1 overflow-y-auto pr-1 text-xs">
+              <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
+                <ClipboardList className="w-5 h-5 text-brand-teal" />
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-brand-teal">
+                    Accounts Audit Trail Log
+                  </h3>
+                  <p className="text-[10px] text-muted-gray">
+                    GET /api/v1/accounts/audits • Filter by Audit Entry Type
+                  </p>
+                </div>
+              </div>
+
+              {/* Type Filter Select */}
+              <div className="flex items-center justify-between gap-3 bg-neutral-50 p-3 rounded-lg border border-border-warm">
+                <label className="text-[10px] font-bold text-muted-gray uppercase tracking-wider whitespace-nowrap">
+                  Filter by Type:
+                </label>
+                <Select
+                  options={[
+                    { value: "all", label: "All Audit Types" },
+                    { value: "roi_payout", label: "ROI Payout (roi_payout)" },
+                    {
+                      value: "commission_release",
+                      label: "Commission Release (commission_release)",
+                    },
+                    {
+                      value: "commission_adjustment",
+                      label: "Commission Adjustment (commission_adjustment)",
+                    },
+                    {
+                      value: "payment_logged",
+                      label: "Payment Logged (payment_logged)",
+                    },
+                    {
+                      value: "commission_logged",
+                      label: "Commission Logged (commission_logged)",
+                    },
+                    { value: "roi_logged", label: "ROI Logged (roi_logged)" },
+                    {
+                      value: "revenue_entry",
+                      label: "Revenue Entry (revenue_entry)",
+                    },
+                  ]}
+                  value={auditTypeFilter}
+                  onChange={(val) => setAuditTypeFilter(val)}
+                  className="w-full text-xs"
+                />
+              </div>
+
+              {/* Aggregate Totals returned by API */}
+              <div className="grid grid-cols-3 gap-2 text-[10px]">
+                <div className="p-2.5 bg-brand-olive/5 border border-brand-olive/20 rounded">
+                  <p className="text-muted-gray uppercase font-bold">
+                    Total ROI Payout
+                  </p>
+                  <p className="text-xs font-bold text-brand-olive mt-0.5">
+                    ₦
+                    {toNaira(
+                      accountsAuditsData?.totalRoiPayoutKobo || "0",
+                    ).toLocaleString()}
+                  </p>
+                </div>
+                <div className="p-2.5 bg-brand-teal/5 border border-brand-teal/20 rounded">
+                  <p className="text-muted-gray uppercase font-bold">
+                    Commission Release
+                  </p>
+                  <p className="text-xs font-bold text-brand-teal mt-0.5">
+                    ₦
+                    {toNaira(
+                      accountsAuditsData?.totalCommissionReleaseKobo || "0",
+                    ).toLocaleString()}
+                  </p>
+                </div>
+                <div className="p-2.5 bg-neutral-100 border border-border-warm rounded">
+                  <p className="text-muted-gray uppercase font-bold">
+                    Adjustment
+                  </p>
+                  <p className="text-xs font-bold text-charcoal mt-0.5">
+                    ₦
+                    {toNaira(
+                      accountsAuditsData?.totalAdjustmentKobo || "0",
+                    ).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              {/* Audit Entries List */}
+              <div className="space-y-3">
+                {isAuditsLoading ? (
+                  Array.from({ length: 3 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2"
+                    >
+                      <Skeleton className="h-4 w-1/3" />
+                      <Skeleton className="h-3 w-3/4" />
+                    </div>
+                  ))
+                ) : !accountsAuditsData?.data ||
+                  accountsAuditsData.data.length === 0 ? (
+                  <p className="text-xs text-muted-gray italic text-center py-8">
+                    No audit records found matching type filter "
+                    {auditTypeFilter}".
+                  </p>
+                ) : (
+                  accountsAuditsData.data.map((audit: any) => (
+                    <div
+                      key={audit.id}
+                      className="p-4 border border-border-warm rounded-lg bg-neutral-50/40 space-y-2 text-xs"
+                    >
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <span className="font-bold text-charcoal block">
+                            {audit.clientName ||
+                              audit.clientCode ||
+                              audit.clientId}
+                          </span>
+                          <span className="text-[10px] text-muted-gray font-mono">
+                            ID:{" "}
+                            <strong className="text-charcoal">
+                              {audit.id}
+                            </strong>{" "}
+                            • Type:{" "}
+                            <strong className="text-brand-teal">
+                              {audit.type}
+                            </strong>
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[9px] font-extrabold px-2 py-0.5 rounded uppercase ${
+                            audit.status === "approved" ||
+                            audit.status === "paid"
+                              ? "text-brand-olive bg-brand-olive/10"
+                              : audit.status === "rejected"
+                                ? "text-status-late bg-status-late/10"
+                                : "text-amber-600 bg-amber-50"
+                          }`}
+                        >
+                          {audit.status}
+                        </span>
+                      </div>
+                      {audit.note && (
+                        <p className="text-muted-gray font-medium text-[11px] leading-snug">
+                          {audit.note}
+                        </p>
+                      )}
+                      <div className="flex justify-between items-center pt-2 border-t border-border-warm/50 text-[10px] font-semibold text-muted-gray">
+                        <span>
+                          Amount:{" "}
+                          <strong className="text-charcoal font-bold">
+                            ₦{toNaira(audit.amountKobo || "0").toLocaleString()}
+                          </strong>
+                        </span>
+                        <span className="font-mono">
+                          {audit.createdAt ? audit.createdAt.split("T")[0] : ""}
+                        </span>
+                      </div>
+                      {/* Action buttons for PATCH /api/v1/accounts/audits/{id}/status */}
+                      <div className="flex justify-end gap-1.5 pt-1.5 border-t border-border-warm/30">
+                        {audit.status !== "approved" && (
+                          <button
+                            onClick={() => {
+                              updateAuditStatusMutation.mutate(
+                                { id: audit.id, status: "approved" },
+                                {
+                                  onSuccess: () =>
+                                    toast.success(
+                                      `Audit status updated to Approved.`,
+                                    ),
+                                  onError: () =>
+                                    toast.error(`Failed to update status.`),
+                                },
+                              );
+                            }}
+                            className="px-2 py-0.5 bg-brand-teal/10 hover:bg-brand-teal/20 text-brand-teal rounded text-[9px] font-bold cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {audit.status !== "paid" && (
+                          <button
+                            onClick={() => {
+                              updateAuditStatusMutation.mutate(
+                                { id: audit.id, status: "paid" },
+                                {
+                                  onSuccess: () =>
+                                    toast.success(
+                                      `Audit status updated to Paid.`,
+                                    ),
+                                  onError: () =>
+                                    toast.error(`Failed to update status.`),
+                                },
+                              );
+                            }}
+                            className="px-2 py-0.5 bg-brand-olive/10 hover:bg-brand-olive/20 text-brand-olive rounded text-[9px] font-bold cursor-pointer"
+                          >
+                            Mark Paid
+                          </button>
+                        )}
+                        {audit.status !== "rejected" && (
+                          <button
+                            onClick={() => {
+                              updateAuditStatusMutation.mutate(
+                                { id: audit.id, status: "rejected" },
+                                {
+                                  onSuccess: () =>
+                                    toast.success(
+                                      `Audit status updated to Rejected.`,
+                                    ),
+                                  onError: () =>
+                                    toast.error(`Failed to update status.`),
+                                },
+                              );
+                            }}
+                            className="px-2 py-0.5 bg-status-late/10 hover:bg-status-late/20 text-status-late rounded text-[9px] font-bold cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <Button
+              variant="secondary"
+              onClick={() => setShowAuditTrailDrawer(false)}
+              className="w-full mt-6 py-2"
+            >
+              Close Audit Trail
             </Button>
           </div>
         </div>

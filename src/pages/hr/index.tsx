@@ -5,6 +5,7 @@ import {
   useUpdateHrStaffAppraisalMutation,
   usePatchHrLeaveStatusMutation,
 } from "../../shared/hooks/useLiveQueries";
+import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import { toast } from "../../utils/toast";
@@ -125,8 +126,10 @@ export default function HR() {
 
             <div className="overflow-x-auto text-left">
               {isStaffLoading ? (
-                <div className="text-center py-20 text-xs font-semibold text-muted-gray">
-                  Querying employee registries...
+                <div className="p-6 space-y-3">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
                 </div>
               ) : employees.length === 0 ? (
                 <div className="text-center py-20 text-xs italic text-muted-gray">
