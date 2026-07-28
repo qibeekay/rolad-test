@@ -503,11 +503,19 @@ export default function Management() {
     const costOverrideKobo = toKoboInt(costVal).toString();
 
     const isUuid = (id?: string) =>
-      Boolean(id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+      Boolean(
+        id &&
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+          id,
+        ),
+      );
     const matchedClient = clientsList.find(
-      (c: any) => c.code === newRequestClientCode || c.id === newRequestClientCode,
+      (c: any) =>
+        c.code === newRequestClientCode || c.id === newRequestClientCode,
     );
-    const targetUuid = matchedClient?.id || (isUuid(newRequestClientCode) ? newRequestClientCode : undefined);
+    const targetUuid =
+      matchedClient?.id ||
+      (isUuid(newRequestClientCode) ? newRequestClientCode : undefined);
 
     submitApprovalMutation.mutate(
       {
@@ -776,7 +784,6 @@ export default function Management() {
                           {isCEO && (
                             <div className="p-3.5 bg-brand-teal/5 border border-brand-teal/20 rounded-lg space-y-2">
                               <div className="flex items-center gap-1.5 text-brand-teal font-serif font-bold text-xs">
-                                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                                 <span>AI Risk Assessment & Summary</span>
                               </div>
                               {app.aiSummary ? (
@@ -907,7 +914,10 @@ export default function Management() {
 
                 <Button
                   type="submit"
-                  isLoading={submitApprovalMutation.isPending || createClearanceMutation.isPending}
+                  isLoading={
+                    submitApprovalMutation.isPending ||
+                    createClearanceMutation.isPending
+                  }
                   className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2 rounded"
                 >
                   Submit to Executive Board

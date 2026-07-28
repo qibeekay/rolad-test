@@ -627,7 +627,12 @@ export default function ClientProfile() {
     const auditDetails = `Urgency: ${auditUrgency} | Scope: ${auditDepartment} | Rationale: ${auditParams}`;
 
     const isUuid = (id?: string | null): id is string =>
-      Boolean(id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+      Boolean(
+        id &&
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+          id,
+        ),
+      );
 
     submitApprovalMutation.mutate(
       {
@@ -668,7 +673,9 @@ export default function ClientProfile() {
         },
         onError: (err: any) => {
           toast.error(
-            err?.messages?.[0] || err?.message || "Failed to submit customer audit request.",
+            err?.messages?.[0] ||
+              err?.message ||
+              "Failed to submit customer audit request.",
           );
           // Do NOT close modal on error!
         },
@@ -1309,7 +1316,6 @@ export default function ClientProfile() {
           onClick={() => setShowMessageDrawer(true)}
           className="flex items-center gap-2 bg-brand-teal hover:bg-brand-teal/95 text-white shadow-xl px-4 py-3 rounded-full font-sans text-xs font-bold tracking-wide uppercase transition-all duration-300 cursor-pointer hover:scale-105 active:scale-95"
         >
-          <Sparkles className="w-4.5 h-4.5 text-brand-lime animate-pulse" />
           <span>AI Message Drafter</span>
         </button>
       </div>
@@ -1328,7 +1334,6 @@ export default function ClientProfile() {
             <div className="space-y-5 flex-1 overflow-y-auto pr-1">
               <div className="flex items-center justify-between pb-3 border-b border-border-warm/60">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-brand-teal animate-pulse" />
                   <div>
                     <h3 className="font-serif text-lg font-bold text-brand-teal">
                       AI Message Drafter

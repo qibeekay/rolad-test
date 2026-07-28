@@ -115,7 +115,6 @@ export default function MessagesPage() {
       <div className="bg-white border border-border-warm rounded-xl shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-border-warm bg-neutral-50/50 flex justify-between items-center">
           <h2 className="font-serif text-base font-bold text-brand-teal flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-brand-olive" />
             Outbound Dispatch Logs
           </h2>
           <span className="text-[10px] font-bold text-muted-gray">
@@ -162,9 +161,7 @@ export default function MessagesPage() {
                       {msg.clientId || "—"}
                     </td>
                     <td className="px-6 py-4 font-semibold">
-                      <div>
-                        {formatLabel(msg.messageType)}
-                      </div>
+                      <div>{formatLabel(msg.messageType)}</div>
                       <div className="text-[10px] text-muted-gray uppercase tracking-wider mt-0.5">
                         {formatLabel(msg.channel)}
                       </div>

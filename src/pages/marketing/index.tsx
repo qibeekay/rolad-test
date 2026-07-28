@@ -57,9 +57,12 @@ export default function MarketingDashboard() {
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [campaignInput, setCampaignInput] = useState("");
   const [agentInput, setAgentInput] = useState("");
-  const { data: marketingLeadsData, isLoading: isLeadsLoading } = useMarketingLeads();
-  const { data: marketingCampaignsData, isLoading: isCampaignsLoading } = useMarketingCampaigns();
-  const { data: marketingKpisData, isLoading: isKpisLoading } = useMarketingKpis();
+  const { data: marketingLeadsData, isLoading: isLeadsLoading } =
+    useMarketingLeads();
+  const { data: marketingCampaignsData, isLoading: isCampaignsLoading } =
+    useMarketingCampaigns();
+  const { data: marketingKpisData, isLoading: isKpisLoading } =
+    useMarketingKpis();
   const createCampaignMutation = useCreateMarketingCampaignMutation();
   const [showLeadGenDrawer, setShowLeadGenDrawer] = useState(false);
 
@@ -222,7 +225,9 @@ export default function MarketingDashboard() {
   }));
 
   const totalLeadsCount =
-    marketingKpisData?.totalLeads ?? marketingLeadsData?.totalLeads ?? apiLeads.length;
+    marketingKpisData?.totalLeads ??
+    marketingLeadsData?.totalLeads ??
+    apiLeads.length;
 
   const apiCampaigns = Array.isArray(marketingCampaignsData)
     ? marketingCampaignsData
@@ -236,9 +241,7 @@ export default function MarketingDashboard() {
     conversions: camp.conversions,
     costPerLeadFormatted: formatNaira(camp.costPerLeadKobo),
     createdBy: camp.createdByStaffName || "Chuka Rolad",
-    createdAt: camp.createdAt
-      ? camp.createdAt.split("T")[0]
-      : "2026-07-22",
+    createdAt: camp.createdAt ? camp.createdAt.split("T")[0] : "2026-07-22",
     status: "Active",
   }));
 
@@ -418,85 +421,92 @@ export default function MarketingDashboard() {
                     ))
                   ) : displayLeads.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-6 py-6 text-center italic text-muted-gray">
+                      <td
+                        colSpan={6}
+                        className="px-6 py-6 text-center italic text-muted-gray"
+                      >
                         No marketing leads registered.
                       </td>
                     </tr>
                   ) : (
                     displayLeads.map((client: any) => {
-                    const isEditing = editingClientId === client.id;
-                    return (
-                      <tr
-                        key={client.id}
-                        className="hover:bg-neutral-50/30 transition-colors"
-                      >
-                        <td
-                          className="px-6 py-3.5 font-bold cursor-pointer text-charcoal hover:text-brand-teal hover:underline transition-colors"
-                          onClick={() =>
-                            navigate(`/clients/${client.code || client.id}`)
-                          }
+                      const isEditing = editingClientId === client.id;
+                      return (
+                        <tr
+                          key={client.id}
+                          className="hover:bg-neutral-50/30 transition-colors"
                         >
-                          {client.name}
-                        </td>
-                        <td className="px-6 py-3.5 text-muted-gray">
-                          {client.productType}
-                        </td>
-                        <td className="px-6 py-3.5 font-mono text-[11px] text-muted-gray">
-                          {client.code} • {client.journeyStage}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          {isEditing ? (
-                            <input
-                              type="text"
-                              value={campaignInput}
-                              onChange={(e) => setCampaignInput(e.target.value)}
-                              className="px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium w-36"
-                            />
-                          ) : (
-                            <span className="font-semibold text-brand-teal">
-                              {client.campaignDetails || "Direct Channel"}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          {isEditing ? (
-                            <input
-                              type="text"
-                              value={agentInput}
-                              onChange={(e) => setAgentInput(e.target.value)}
-                              className="px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium w-36"
-                              placeholder="Sales Agent Name"
-                            />
-                          ) : (
-                            <span className="font-semibold text-brand-olive">
-                              {client.closureAgent || "No Closure Agent"}
-                            </span>
-                          )}
-                        </td>
-                        {role !== "MD / CEO" && (
-                          <td className="px-6 py-3.5 text-right">
+                          <td
+                            className="px-6 py-3.5 font-bold cursor-pointer text-charcoal hover:text-brand-teal hover:underline transition-colors"
+                            onClick={() =>
+                              navigate(`/clients/${client.code || client.id}`)
+                            }
+                          >
+                            {client.name}
+                          </td>
+                          <td className="px-6 py-3.5 text-muted-gray">
+                            {client.productType}
+                          </td>
+                          <td className="px-6 py-3.5 font-mono text-[11px] text-muted-gray">
+                            {client.code} • {client.journeyStage}
+                          </td>
+                          <td className="px-6 py-3.5">
                             {isEditing ? (
-                              <button
-                                onClick={() => handleSaveCampaign(client.id)}
-                                className="px-3 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer"
-                              >
-                                Save Source
-                              </button>
+                              <input
+                                type="text"
+                                value={campaignInput}
+                                onChange={(e) =>
+                                  setCampaignInput(e.target.value)
+                                }
+                                className="px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium w-36"
+                              />
                             ) : (
-                              <button
-                                onClick={() => handleEditCampaignClick(client)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 rounded text-charcoal font-bold text-[10px] cursor-pointer"
-                              >
-                                <Edit2 className="w-3 h-3 text-charcoal" />
-                                <span>Attribute</span>
-                              </button>
+                              <span className="font-semibold text-brand-teal">
+                                {client.campaignDetails || "Direct Channel"}
+                              </span>
                             )}
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )}
+                          <td className="px-6 py-3.5">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                value={agentInput}
+                                onChange={(e) => setAgentInput(e.target.value)}
+                                className="px-2 py-1 border border-border-warm rounded text-xs text-charcoal outline-none focus:border-brand-teal bg-white font-medium w-36"
+                                placeholder="Sales Agent Name"
+                              />
+                            ) : (
+                              <span className="font-semibold text-brand-olive">
+                                {client.closureAgent || "No Closure Agent"}
+                              </span>
+                            )}
+                          </td>
+                          {role !== "MD / CEO" && (
+                            <td className="px-6 py-3.5 text-right">
+                              {isEditing ? (
+                                <button
+                                  onClick={() => handleSaveCampaign(client.id)}
+                                  className="px-3 py-1 bg-brand-teal hover:bg-brand-teal/95 text-white rounded text-[10px] font-bold cursor-pointer"
+                                >
+                                  Save Source
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() =>
+                                    handleEditCampaignClick(client)
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 rounded text-charcoal font-bold text-[10px] cursor-pointer"
+                                >
+                                  <Edit2 className="w-3 h-3 text-charcoal" />
+                                  <span>Attribute</span>
+                                </button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -508,7 +518,6 @@ export default function MarketingDashboard() {
           {/* AI-Powered Summary */}
           <div className="bg-brand-teal/5 border border-brand-teal/15 p-6 rounded-lg shadow-sm space-y-4">
             <div className="flex items-center gap-1.5 pb-2 border-b border-brand-teal/15">
-              <Sparkles className="w-4.5 h-4.5 text-brand-teal animate-pulse" />
               <h2 className="font-serif text-sm font-bold text-brand-teal uppercase tracking-wider">
                 AI Performance Summaries
               </h2>
@@ -569,35 +578,35 @@ export default function MarketingDashboard() {
                 </p>
               ) : (
                 displayCampaigns.map((camp: any) => (
-                <div
-                  key={camp.id}
-                  className="p-3 border border-border-warm rounded bg-neutral-50/20 text-xs space-y-1"
-                >
-                  <div className="flex justify-between items-center">
-                    <p className="font-bold text-charcoal">{camp.name}</p>
-                    <span
-                      className={`text-[9px] font-extrabold px-2 py-0.5 rounded ${
-                        camp.status === "Active"
-                          ? "text-brand-teal bg-brand-teal/10"
-                          : "text-muted-gray bg-neutral-100"
-                      }`}
-                    >
-                      {camp.status}
-                    </span>
+                  <div
+                    key={camp.id}
+                    className="p-3 border border-border-warm rounded bg-neutral-50/20 text-xs space-y-1"
+                  >
+                    <div className="flex justify-between items-center">
+                      <p className="font-bold text-charcoal">{camp.name}</p>
+                      <span
+                        className={`text-[9px] font-extrabold px-2 py-0.5 rounded ${
+                          camp.status === "Active"
+                            ? "text-brand-teal bg-brand-teal/10"
+                            : "text-muted-gray bg-neutral-100"
+                        }`}
+                      >
+                        {camp.status}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-muted-gray capitalize">
+                      Channel: {camp.channel} • Staff: {camp.createdBy}
+                    </p>
+                    <div className="flex justify-between items-center pt-1 border-t border-border-warm/50 mt-1 text-[9px] font-bold text-muted-gray">
+                      <span>
+                        Spend: {camp.spendFormatted} • Leads: {camp.leads}{" "}
+                        (Conv: {camp.conversions})
+                      </span>
+                      <span>Cost/Lead: {camp.costPerLeadFormatted}</span>
+                    </div>
                   </div>
-                  <p className="text-[10px] text-muted-gray capitalize">
-                    Channel: {camp.channel} • Staff: {camp.createdBy}
-                  </p>
-                  <div className="flex justify-between items-center pt-1 border-t border-border-warm/50 mt-1 text-[9px] font-bold text-muted-gray">
-                    <span>
-                      Spend: {camp.spendFormatted} • Leads: {camp.leads} (Conv:{" "}
-                      {camp.conversions})
-                    </span>
-                    <span>Cost/Lead: {camp.costPerLeadFormatted}</span>
-                  </div>
-                </div>
-              ))
-            )}
+                ))
+              )}
             </div>
           </div>
         </div>

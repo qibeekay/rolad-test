@@ -365,7 +365,7 @@ export default function MdBriefPanel({
   };
 
   const renderDrawer = () => (
-    <div className="fixed inset-0 z-50 flex justify-end bg-charcoal/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex justify-end bg-charcoal/60 backdrop-blur-sm animate-fade-in min-h-screen">
       <div className="bg-white border-l border-border-warm h-full max-w-xl w-full shadow-2xl p-8 flex flex-col justify-between animate-slide-in relative">
         <button
           onClick={() => setShowDrawer(false)}
@@ -377,9 +377,8 @@ export default function MdBriefPanel({
         <div className="space-y-6 flex-1 overflow-y-auto pr-1 text-left">
           <div className="flex items-center justify-between pb-3 border-b border-border-warm/60">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-brand-teal" />
               <h3 className="font-serif text-lg font-bold text-brand-teal">
-                AI Morning Brief Center
+                AI Morning Summary
               </h3>
             </div>
             <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-brand-teal/10 text-brand-teal">
@@ -460,13 +459,6 @@ export default function MdBriefPanel({
             >
               Close
             </Button>
-            <Button
-              variant="primary"
-              onClick={handleSendBrief}
-              className="bg-brand-teal hover:bg-brand-teal/95 font-bold text-xs py-2 px-4 rounded-lg"
-            >
-              Route Brief
-            </Button>
           </div>
         </div>
       </div>
@@ -481,7 +473,6 @@ export default function MdBriefPanel({
             onClick={() => setShowDrawer(true)}
             className="bg-brand-teal hover:bg-brand-teal/95 text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2.5 font-bold text-xs transition-all hover:scale-105 border-2 border-white/80 cursor-pointer group"
           >
-            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse group-hover:rotate-12 transition-transform" />
             <span>AI Brief</span>
             <span className="bg-amber-400/90 text-charcoal text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
               Doc / PDF
@@ -501,7 +492,6 @@ export default function MdBriefPanel({
       <div className="space-y-3.5 relative z-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="bg-brand-teal/10 border border-brand-teal/20 text-brand-teal text-[9px] font-extrabold px-3.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5 text-brand-teal animate-pulse" />
             <span>Morning Brief Engine</span>
           </div>
 
