@@ -712,7 +712,11 @@ export default function Dashboard() {
         )}
       </div>
 
-      {isExecutive && <MdBriefPanel clients={clients} approvals={approvals} />}
+      {isExecutive ? (
+        <MdBriefPanel variant="embedded" clients={clients} approvals={approvals} />
+      ) : (
+        <MdBriefPanel variant="floating-button" clients={clients} approvals={approvals} />
+      )}
 
       {/* Main Grid: Pipelines and Activity Stream */}
       <div

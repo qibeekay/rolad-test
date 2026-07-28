@@ -23,6 +23,7 @@ export default function MessagesPage() {
   const filteredMessages = rawMessages.filter((msg: ClientMessageDto) => {
     const matchesSearch =
       msg.clientId?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      msg.body?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       msg.finalContent?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       msg.messageType?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesType = filterType === "all" || msg.status === filterType;
@@ -170,7 +171,7 @@ export default function MessagesPage() {
                     </td>
                     <td className="px-6 py-4 max-w-md">
                       <p className="line-clamp-2 text-charcoal font-medium text-xs">
-                        {msg.finalContent || msg.aiDraft}
+                        {msg.body || msg.finalContent || msg.aiDraft}
                       </p>
                     </td>
                     <td className="px-6 py-4">{getStatusBadge(msg.status)}</td>

@@ -1,17 +1,17 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as msgApi from "../../../api/endpoints/messages";
 
-export function useClientMessages(clientId: string | null) {
+export function useClientMessages(clientId: string | null, params?: { limit?: number }) {
   return useQuery({
-    queryKey: ["client-messages", clientId],
-    queryFn: () => msgApi.getClientMessages(clientId!),
+    queryKey: ["client-messages", clientId, params],
+    queryFn: () => msgApi.getClientMessages(clientId!, params),
     enabled: !!clientId,
   });
 }
 
 export function useDraftMessageMutation(clientId: string) {
   return useMutation({
-    mutationFn: (template?: string) => msgApi.draftClientMessage(clientId, template),
+    mutationFn: (payload: msgApi.DraftMessagePayload) => msgApi.draftMessage(clientId, payload),
   });
 }
 

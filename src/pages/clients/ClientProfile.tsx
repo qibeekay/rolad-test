@@ -22,7 +22,9 @@ import {
 import {
   useSaveMessageMutation,
   useDraftMessageMutation,
+  useClientMessages,
 } from "../../features/clients/hooks/useMessages";
+import { useSubmitApprovalMutation } from "../../shared/hooks/useLiveQueries";
 import { uploadFile } from "../../api/endpoints/uploads";
 import { formatNaira, toNaira, toKoboInt } from "../../shared/money";
 import { paymentStatusMeta } from "../../shared/paymentStatus";
@@ -85,11 +87,15 @@ export default function ClientProfile() {
   const attributeCampaignMutation = useAttributeCampaign(resolvedUuid || "");
   const saveMessageMutation = useSaveMessageMutation(resolvedUuid || "");
   const draftMessageMutation = useDraftMessageMutation(resolvedUuid || "");
+  const submitApprovalMutation = useSubmitApprovalMutation();
+  const { data: clientMessagesRes } = useClientMessages(resolvedUuid);
 
   // Local UI States
   const [showMessageDrawer, setShowMessageDrawer] = useState(false);
   const [draftedMessage, setDraftedMessage] = useState("");
-  const [selectedTemplate, setSelectedTemplate] = useState("");
+  const [selectedMessageType, setSelectedMessageType] =
+    useState<string>("payment_reminder");
+  const [selectedChannel, setSelectedChannel] = useState<string>("whatsapp");
   const [newNote, setNewNote] = useState("");
   const [selectedStage, setSelectedStage] = useState("");
   const [revertReason, setRevertReason] = useState("");
@@ -546,26 +552,65 @@ export default function ClientProfile() {
     );
   };
 
-  const handleGenerateMessage = async (template: string) => {
-    setSelectedTemplate(template);
+  const handleGenerateMessage = async (
+    overrideType?: string,
+    overrideChannel?: string,
+  ) => {
+    const typeToUse = overrideType || selectedMessageType;
+    const channelToUse = overrideChannel || selectedChannel;
+    if (overrideType) setSelectedMessageType(overrideType);
+    if (overrideChannel) setSelectedChannel(overrideChannel);
+
     let msg = "";
     try {
       if (resolvedUuid) {
-        const res = await draftMessageMutation.mutateAsync(template);
-        if (res?.aiDraft) {
-          msg = res.aiDraft;
+        const res = await draftMessageMutation.mutateAsync({
+          messageType: typeToUse,
+          channel: channelToUse,
+        });
+        if (res?.draft || res?.aiDraft) {
+          msg = res.draft || res.aiDraft || "";
         }
       }
-    } catch {
-      // Fallback local synthesis if API draft endpoint is pending backend deployment
+    } catch (err) {
+      console.warn(
+        "[AI Message Drafter] API draft endpoint call failed, using intelligent client context fallback",
+        err,
+      );
     }
+
     if (!msg) {
-      if (template === "late_payment") {
-        msg = `Subject: Urgent - Payment Settlement Required (Ref: ${clientCode})\n\nDear ${clientName},\n\nThis is a notification regarding your overdue balance of ${formatNaira(paymentsData?.summary?.overdue)} for the ${clientProductType} installment plan. Please contact the Accounts Desk to settle outstanding amounts immediately.\n\nWarm regards,\nRolad Ops Operations`;
-      } else if (template === "allocation_milestone") {
-        msg = `Subject: Landmark Allocation Confirmed (Ref: ${clientCode})\n\nDear ${clientName},\n\nWe are pleased to inform you that your milestone assessment is complete. Your land allotment at ${projectData?.estateLabel || "Lekki Corridor"} has been plotted at coordinates: ${projectData?.coordinates || "6.4000 N"}.\n\nBest regards,\nRolad Development Team`;
-      } else if (template === "welcome_check") {
-        msg = `Subject: Rolad Ops Portal Access (Ref: ${clientCode})\n\nDear ${clientName},\n\nYour profile has successfully cleared compliance biometrics vetting. Welcome to your secure investment portal.\n\nSincerely,\nClient Relations Suite`;
+      const dueAmountStr = paymentsData?.summary?.overdue
+        ? formatNaira(paymentsData.summary.overdue)
+        : paymentsData?.summary?.outstanding
+          ? formatNaira(paymentsData.summary.outstanding)
+          : "N41,666,666";
+
+      if (typeToUse === "payment_reminder") {
+        msg =
+          channelToUse === "whatsapp"
+            ? `Hello ${clientName},\n\nHope this message finds you well. This is a friendly reminder that your installment of ${dueAmountStr} for the ${clientProductType} product is due.\n\nWe encourage you to make your payment on time to avoid any inconvenience.\n\nThank you for your attention to this matter.`
+            : `Subject: Payment Settlement Reminder - ${clientProductType} (Ref: ${clientCode})\n\nDear ${clientName},\n\nI hope this message finds you well. This is a friendly reminder that your installment of ${dueAmountStr} for the ${clientProductType} product is due.\n\nWe encourage you to make your payment on time to avoid any inconvenience.\n\nThank you for your attention to this matter.\n\nWarm regards,\nRolad Properties Operations Team`;
+      } else if (typeToUse === "follow_up") {
+        msg =
+          channelToUse === "whatsapp"
+            ? `Hello ${clientName},\n\nWe are following up on your ${clientProductType} investment (Ref: ${clientCode}). Your current milestone stage is "${clientJourneyStage}".\n\nPlease let us know if you have any questions or need support with your documentation.\n\nBest regards,\nRolad Client Experience`
+            : `Subject: Follow-up regarding your ${clientProductType} (Ref: ${clientCode})\n\nDear ${clientName},\n\nWe are writing to follow up on your account status. Your current milestone stage is ${clientJourneyStage}.\n\nIf you have any questions or require support regarding your portfolio, please do not hesitate to contact us.\n\nWarm regards,\nRolad Client Experience Desk`;
+      } else if (typeToUse === "roi_payout") {
+        msg =
+          channelToUse === "whatsapp"
+            ? `Hello ${clientName},\n\nGreat news! Your ROI payout for your ${clientProductType} investment (${clientCode}) has been processed successfully. Please check your registered account details.\n\nThank you for trusting Rolad Properties!`
+            : `Subject: ROI Payout Confirmation - ${clientCode}\n\nDear ${clientName},\n\nWe are pleased to inform you that your ROI distribution for your ${clientProductType} investment has been successfully processed.\n\nThank you for your continued trust and partnership with Rolad Properties.\n\nSincerely,\nTreasury & Accounts Division`;
+      } else if (typeToUse === "allocation_congratulations") {
+        msg =
+          channelToUse === "whatsapp"
+            ? `Congratulations ${clientName}! 🎉\n\nYour land allocation for ${projectData?.estateLabel || clientProductType} (Ref: ${clientCode}) has been confirmed! Plot coordinates: ${projectData?.coordinates || "6.4000 N"}.\n\nBest regards,\nRolad Development Team`
+            : `Subject: Landmark Allocation Confirmed - ${clientProductType} (Ref: ${clientCode})\n\nDear ${clientName},\n\nWe are thrilled to inform you that your physical land allocation for ${projectData?.estateLabel || clientProductType} is now confirmed.\n\nPlot details & coordinates: ${projectData?.coordinates || "6.4000 N"}.\n\nCongratulations on reaching this milestone!\n\nBest regards,\nRolad Executive Management`;
+      } else {
+        msg =
+          channelToUse === "whatsapp"
+            ? `Hello ${clientName},\n\nOfficial notice regarding your ${clientProductType} account (${clientCode}). Status: ${clientJourneyStage}.\n\nWarm regards,\nRolad Operations`
+            : `Subject: Update on your ${clientProductType} Account (Ref: ${clientCode})\n\nDear ${clientName},\n\nThis is an official notice regarding your ${clientProductType} portfolio. Status: ${clientJourneyStage}.\n\nWarm regards,\nRolad Properties`;
       }
     }
     setDraftedMessage(msg);
@@ -578,27 +623,57 @@ export default function ClientProfile() {
       return;
     }
 
-    submitApprovalRequest({
-      title: `Customer Audit Request: ${clientName} (${clientCode})`,
-      requestedBy: `${user?.name || role} (Client Relations)`,
-      cost: `${auditDepartment} Audit`,
-      details: `Urgency: ${auditUrgency} | Scope: ${auditDepartment} | Rationale: ${auditParams}`,
-      clientCode: clientCode,
-    });
+    const auditTitle = `Customer Audit Request: ${clientName} (${clientCode})`;
+    const auditDetails = `Urgency: ${auditUrgency} | Scope: ${auditDepartment} | Rationale: ${auditParams}`;
 
-    logActivity(
-      `Submitted Customer Audit Request for client "${clientName}" (${clientCode}) [${auditDepartment} - ${auditUrgency}]`,
-      user?.name || role,
+    const isUuid = (id?: string | null): id is string =>
+      Boolean(id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+
+    submitApprovalMutation.mutate(
+      {
+        requestType: "customer_audit",
+        title: auditTitle,
+        description: auditDetails,
+        ...(isUuid(resolvedUuid) ? { relatedClientId: resolvedUuid } : {}),
+        payload: {
+          clientCode: clientCode,
+          department: auditDepartment,
+          urgency: auditUrgency,
+          rationale: auditParams,
+        },
+      },
+      {
+        onSuccess: () => {
+          submitApprovalRequest({
+            title: auditTitle,
+            requestedBy: `${user?.name || role} (Client Relations)`,
+            cost: `${auditDepartment} Audit`,
+            details: auditDetails,
+            clientCode: clientCode,
+          });
+
+          logActivity(
+            `Submitted Customer Audit Request for client "${clientName}" (${clientCode}) [${auditDepartment} - ${auditUrgency}]`,
+            user?.name || role,
+          );
+
+          toast.success(
+            `Customer audit request for ${clientName} submitted to MD / CEO for executive review.`,
+          );
+
+          setShowAuditModal(false);
+          setAuditParams("");
+          setAuditDepartment("Accounts");
+          setAuditUrgency("High Priority");
+        },
+        onError: (err: any) => {
+          toast.error(
+            err?.messages?.[0] || err?.message || "Failed to submit customer audit request.",
+          );
+          // Do NOT close modal on error!
+        },
+      },
     );
-
-    toast.success(
-      `Customer audit request for ${clientName} submitted to MD / CEO for executive review.`,
-    );
-
-    setShowAuditModal(false);
-    setAuditParams("");
-    setAuditDepartment("Accounts");
-    setAuditUrgency("High Priority");
   };
 
   // Reconciled paymentStatusMeta mapping
@@ -1242,7 +1317,7 @@ export default function ClientProfile() {
       {/* AI Message Drawer */}
       {showMessageDrawer && (
         <div className="fixed inset-0 z-50 flex justify-end bg-charcoal/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white border-l border-border-warm h-full max-w-md w-full shadow-2xl p-6 flex flex-col justify-between animate-slide-in relative">
+          <div className="bg-white border-l border-border-warm h-full max-w-lg w-full shadow-2xl p-6 flex flex-col justify-between animate-slide-in relative">
             <button
               onClick={() => setShowMessageDrawer(false)}
               className="absolute top-4 right-4 text-muted-gray hover:text-charcoal cursor-pointer p-1 rounded-full hover:bg-neutral-100"
@@ -1250,72 +1325,149 @@ export default function ClientProfile() {
               ✕
             </button>
 
-            <div className="space-y-6 flex-1 overflow-y-auto pr-1">
-              <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
-                <Sparkles className="w-5 h-5 text-brand-teal" />
-                <h3 className="font-serif text-lg font-bold text-brand-teal">
-                  AI Context Toolbar - Message Drafts
-                </h3>
+            <div className="space-y-5 flex-1 overflow-y-auto pr-1">
+              <div className="flex items-center justify-between pb-3 border-b border-border-warm/60">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-brand-teal animate-pulse" />
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-brand-teal">
+                      AI Message Drafter
+                    </h3>
+                    <p className="text-[11px] text-muted-gray">
+                      Client Context:{" "}
+                      <span className="font-semibold text-charcoal">
+                        {clientName}
+                      </span>{" "}
+                      ({clientCode})
+                    </p>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-3.5">
-                {[
-                  {
-                    id: "late_payment",
-                    label: "Synthesize Debt Collection Notice",
-                  },
-                  {
-                    id: "allocation_milestone",
-                    label: "Synthesize Allocation milestone",
-                  },
-                  {
-                    id: "welcome_check",
-                    label: "Synthesize Verification Welcome email",
-                  },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => handleGenerateMessage(item.id)}
-                    className={`w-full text-left p-3.5 border rounded-lg font-semibold text-xs transition-all cursor-pointer ${
-                      selectedTemplate === item.id
-                        ? "border-brand-teal bg-brand-teal/5 text-brand-teal"
-                        : "border-border-warm hover:bg-neutral-50 text-charcoal"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+              {/* 1. Channel Selector */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block">
+                  1. Dispatch Channel
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: "whatsapp", label: "WhatsApp", icon: "💬" },
+                    { id: "email", label: "Email Notice", icon: "✉️" },
+                  ].map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setSelectedChannel(ch.id)}
+                      className={`flex items-center justify-center gap-2 py-2 px-3 border rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        selectedChannel === ch.id
+                          ? "border-brand-teal bg-brand-teal/10 text-brand-teal shadow-xs"
+                          : "border-border-warm bg-neutral-50/50 text-muted-gray hover:bg-neutral-100"
+                      }`}
+                    >
+                      <span>{ch.icon}</span>
+                      <span>{ch.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
 
+              {/* 2. Message Type Selector */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block">
+                  2. Message Type
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    {
+                      id: "payment_reminder",
+                      label: "Payment Reminder",
+                      desc: "Installment due notice",
+                    },
+                    {
+                      id: "follow_up",
+                      label: "Follow-up Notice",
+                      desc: "Milestone status check",
+                    },
+                    {
+                      id: "roi_payout",
+                      label: "ROI Payout",
+                      desc: "Yield payout confirmation",
+                    },
+                    {
+                      id: "allocation_congratulations",
+                      label: "Allocation Congrats",
+                      desc: "Plot allocation notice",
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedMessageType(item.id)}
+                      className={`text-left p-2.5 border rounded-lg transition-all cursor-pointer ${
+                        selectedMessageType === item.id
+                          ? "border-brand-teal bg-brand-teal/5 text-brand-teal shadow-xs"
+                          : "border-border-warm bg-white hover:bg-neutral-50 text-charcoal"
+                      }`}
+                    >
+                      <div className="font-bold text-xs">{item.label}</div>
+                      <div className="text-[10px] opacity-75 font-normal">
+                        {item.desc}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Generate AI Draft Button */}
+              <Button
+                onClick={() => handleGenerateMessage()}
+                isLoading={draftMessageMutation.isPending}
+                className="w-full py-2.5 bg-brand-teal hover:bg-brand-teal/95 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md"
+              >
+                <span>Generate Message Draft</span>
+              </Button>
+
+              {/* Draft Text Output & Editor */}
               {draftedMessage && (
-                <div className="space-y-2 pt-4 border-t border-border-warm/60 animate-fade-in">
-                  <label className="text-[9px] uppercase font-bold text-muted-gray tracking-wider block">
-                    Generated Copy Draft
-                  </label>
+                <div className="space-y-2.5 pt-4 border-t border-border-warm/60 animate-fade-in">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[10px] uppercase font-bold text-muted-gray tracking-wider block">
+                      Generated Message Copy (Editable)
+                    </label>
+                    <span className="text-[10px] text-muted-gray font-mono">
+                      {draftedMessage.length} chars
+                    </span>
+                  </div>
+
                   <textarea
-                    readOnly
                     value={draftedMessage}
-                    rows={10}
-                    className="w-full p-3 border border-border-warm rounded font-mono text-xs text-charcoal outline-none bg-neutral-50/50 resize-none select-all"
+                    onChange={(e) => setDraftedMessage(e.target.value)}
+                    rows={8}
+                    className="w-full p-3 border border-border-warm rounded-lg font-sans text-xs text-charcoal outline-none focus:border-brand-teal bg-neutral-50/50 resize-y"
+                    placeholder="Synthesized draft content will appear here..."
                   />
-                  <div className="flex gap-2">
+
+                  {/* Actions Bar */}
+                  <div className="grid grid-cols-2 gap-2">
                     <Button
                       onClick={() => {
                         navigator.clipboard.writeText(draftedMessage);
-                        toast.success("Draft copied.");
+                        toast.success("Draft copied to clipboard.");
                       }}
-                      className="flex-1 text-xs py-2 bg-neutral-100 text-charcoal hover:bg-neutral-200"
+                      className="text-xs py-2 bg-neutral-100 hover:bg-neutral-200 font-medium"
                     >
-                      Copy Draft Text
+                      <p className="text-charcoal">Copy Text</p>
                     </Button>
+
                     <Button
                       isLoading={saveMessageMutation.isPending}
                       onClick={() => {
                         if (!resolvedUuid) return;
                         saveMessageMutation.mutate(
                           {
-                            messageType: selectedTemplate || "payment_reminder",
-                            channel: "whatsapp",
+                            messageType: selectedMessageType,
+                            channel: selectedChannel,
+                            body: draftedMessage,
                             aiDraft: draftedMessage,
                             finalContent: draftedMessage,
                           },
@@ -1324,7 +1476,6 @@ export default function ClientProfile() {
                               toast.success(
                                 "Message draft saved successfully.",
                               );
-                              setShowMessageDrawer(false);
                             },
                             onError: (err: any) => {
                               toast.error(
@@ -1334,10 +1485,59 @@ export default function ClientProfile() {
                           },
                         );
                       }}
-                      className="flex-1 text-xs py-2 bg-brand-teal text-white font-bold"
+                      className="text-xs py-2 bg-brand-teal text-white font-bold shadow-xs"
                     >
                       Save Draft
                     </Button>
+                  </div>
+
+                  {/* Direct Launch Dispatch Button */}
+                  {selectedChannel === "whatsapp" ? (
+                    <a
+                      href={`https://wa.me/${clientPhone !== "—" ? clientPhone.replace(/\D/g, "") : ""}?text=${encodeURIComponent(draftedMessage)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
+                    >
+                      <span>💬 Open & Dispatch in WhatsApp</span>
+                    </a>
+                  ) : (
+                    <a
+                      href={`mailto:${clientEmail !== "—" ? clientEmail : ""}?subject=${encodeURIComponent(`Notice regarding ${clientProductType} (${clientCode})`)}&body=${encodeURIComponent(draftedMessage)}`}
+                      className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
+                    >
+                      <span>✉️ Open Mail Client</span>
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {/* Message History preview */}
+              {clientMessagesRes?.data && clientMessagesRes.data.length > 0 && (
+                <div className="space-y-2 pt-4 border-t border-border-warm/60">
+                  <h4 className="text-[10px] uppercase font-bold text-muted-gray tracking-wider">
+                    Recent Dispatches & Saved Drafts (
+                    {clientMessagesRes.data.length})
+                  </h4>
+                  <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                    {clientMessagesRes.data.slice(0, 3).map((m: any) => (
+                      <div
+                        key={m.id}
+                        className="p-2.5 border border-border-warm/70 rounded-lg bg-neutral-50/60 text-xs"
+                      >
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="font-bold text-brand-teal capitalize">
+                            {m.messageType} ({m.channel})
+                          </span>
+                          <span className="text-[10px] font-mono text-muted-gray">
+                            {m.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-charcoal line-clamp-2">
+                          {m.body || m.finalContent || m.aiDraft}
+                        </p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1346,7 +1546,7 @@ export default function ClientProfile() {
             <Button
               variant="secondary"
               onClick={() => setShowMessageDrawer(false)}
-              className="w-full mt-6 py-2.5"
+              className="w-full mt-4 py-2.5 text-xs font-bold"
             >
               Close Drawer
             </Button>
@@ -1543,7 +1743,7 @@ export default function ClientProfile() {
                 <Button
                   variant="primary"
                   type="submit"
-                  isLoading={patchClientMutation.isPending}
+                  isLoading={submitApprovalMutation.isPending}
                   className="bg-brand-teal hover:bg-brand-teal/95 text-white font-bold px-6 py-2 rounded-lg"
                 >
                   Submit Audit Request

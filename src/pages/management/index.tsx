@@ -3,6 +3,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useMockStore } from "../../store/mockStore";
 import {
   useApprovals,
+  useSubmitApprovalMutation,
   useApproveItemMutation,
   useRejectItemMutation,
   useAdminLogistics,
@@ -24,18 +25,18 @@ import Select from "../../components/Select";
 import TimeRangePicker from "../../components/TimeRangePicker";
 import type { TimeRangeFilterState } from "../../components/TimeRangePicker";
 import { toast } from "../../utils/toast";
+import { renderMarkdown } from "../../components/MdBriefPanel";
 import {
   ShieldAlert,
   CheckCircle,
-  FileText,
   AlertTriangle,
   Check,
   X,
   Plus,
   Compass,
-  FileSpreadsheet,
   Truck,
   ChevronDown,
+  Sparkles,
 } from "lucide-react";
 
 export default function Management() {
@@ -56,6 +57,7 @@ export default function Management() {
     useAdminMilestoneUpdates(approvalStatusFilter);
   const { data: liveProjectsRes } = useProjects();
 
+  const submitApprovalMutation = useSubmitApprovalMutation();
   const createClearanceMutation = useCreateAdminClearanceMutation();
   const updateClearanceStatusMutation = useUpdateAdminClearanceStatusMutation();
 
@@ -314,6 +316,7 @@ export default function Management() {
       isCustomerAudit:
         (a.type && a.type.toLowerCase().includes("audit")) ||
         formatApprovalTitle(a).toLowerCase().includes("audit"),
+      aiSummary: a.cachedSummary || a.aiSummary || null,
     };
   });
 
@@ -499,12 +502,24 @@ export default function Management() {
     const costVal = parseFloat(newRequestCost.replace(/[^0-9.]/g, "")) || 0;
     const costOverrideKobo = toKoboInt(costVal).toString();
 
-    createClearanceMutation.mutate(
+    const isUuid = (id?: string) =>
+      Boolean(id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+    const matchedClient = clientsList.find(
+      (c: any) => c.code === newRequestClientCode || c.id === newRequestClientCode,
+    );
+    const targetUuid = matchedClient?.id || (isUuid(newRequestClientCode) ? newRequestClientCode : undefined);
+
+    submitApprovalMutation.mutate(
       {
-        requestTitle: newRequestTitle,
-        costOverrideKobo,
-        clientId: newRequestClientCode || "general-client",
-        details: newRequestDetails,
+        requestType: "budget_override",
+        title: newRequestTitle,
+        description: newRequestDetails,
+        ...(targetUuid ? { relatedClientId: targetUuid } : {}),
+        payload: {
+          clientCode: newRequestClientCode || "RC-1001",
+          requestedBudget: costVal,
+          description: newRequestDetails,
+        },
       },
       {
         onSuccess: () => {
@@ -516,11 +531,33 @@ export default function Management() {
           setNewRequestClientCode("");
           setNewRequestDetails("");
         },
-        onError: (err: any) => {
-          toast.error(
-            err.messages?.[0] ||
-              err.message ||
-              "Failed to submit clearance request.",
+        onError: () => {
+          // Fallback to clearance endpoint if backend uses clearance controller
+          createClearanceMutation.mutate(
+            {
+              requestTitle: newRequestTitle,
+              costOverrideKobo,
+              clientId: newRequestClientCode || "general-client",
+              details: newRequestDetails,
+            },
+            {
+              onSuccess: () => {
+                toast.success(
+                  "Validation clearance request submitted to MD Pending queue.",
+                );
+                setNewRequestTitle("");
+                setNewRequestCost("");
+                setNewRequestClientCode("");
+                setNewRequestDetails("");
+              },
+              onError: (err: any) => {
+                toast.error(
+                  err.messages?.[0] ||
+                    err.message ||
+                    "Failed to submit clearance request.",
+                );
+              },
+            },
           );
         },
       },
@@ -734,6 +771,26 @@ export default function Management() {
                       {isExpanded && (
                         <div className="bg-neutral-50 p-4 rounded-lg border border-border-warm space-y-4 animate-scale-up text-xs font-semibold leading-relaxed">
                           <p className="text-muted-gray">{app.details}</p>
+
+                          {/* MD AI Summary Block */}
+                          {isCEO && (
+                            <div className="p-3.5 bg-brand-teal/5 border border-brand-teal/20 rounded-lg space-y-2">
+                              <div className="flex items-center gap-1.5 text-brand-teal font-serif font-bold text-xs">
+                                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                <span>AI Risk Assessment & Summary</span>
+                              </div>
+                              {app.aiSummary ? (
+                                <div className="text-xs text-charcoal leading-relaxed font-normal">
+                                  {renderMarkdown(app.aiSummary)}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-muted-gray italic">
+                                  AI summary unavailable
+                                </p>
+                              )}
+                            </div>
+                          )}
+
                           {isCEO && app.status.toLowerCase() === "pending" && (
                             <div className="flex justify-end gap-3 pt-3 border-t border-border-warm/60">
                               <Button
@@ -850,7 +907,7 @@ export default function Management() {
 
                 <Button
                   type="submit"
-                  isLoading={createClearanceMutation.isPending}
+                  isLoading={submitApprovalMutation.isPending || createClearanceMutation.isPending}
                   className="w-full bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2 rounded"
                 >
                   Submit to Executive Board

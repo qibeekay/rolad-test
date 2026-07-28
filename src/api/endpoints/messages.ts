@@ -1,43 +1,70 @@
 import client from "../client";
 
-export type MessageType = "payment_reminder" | "stage_update" | "welcome" | "custom" | string;
+export type MessageType =
+  | "payment_reminder"
+  | "follow_up"
+  | "roi_payout"
+  | "allocation_congratulations"
+  | "stage_update"
+  | "welcome"
+  | "custom"
+  | string;
 export type MessageChannel = "whatsapp" | "email" | "sms" | string;
 export type MessageStatus = "draft" | "sent" | "delivered" | "failed";
 
 export interface ClientMessageDto {
   id: string;
-  clientId: string;
+  clientId?: string;
   messageType: MessageType;
   channel: MessageChannel;
-  aiDraft: string;
-  finalContent: string;
+  body?: string;
+  aiDraft?: string;
+  finalContent?: string;
   status: MessageStatus;
   provider?: string;
   providerMessageId?: string;
   sentAt?: string;
-  createdAt: string;
-  updatedAt: string;
+  sentByStaffId?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ClientMessagesResponse {
   data: ClientMessageDto[];
 }
 
+export interface DraftMessagePayload {
+  messageType: MessageType;
+  channel: MessageChannel;
+  template?: string;
+}
+
+export interface DraftMessageResponse {
+  draft: string;
+  aiDraft?: string;
+}
+
 export interface SaveMessagePayload {
   messageType: MessageType;
   channel: MessageChannel;
-  aiDraft: string;
-  finalContent: string;
+  body?: string;
+  aiDraft?: string;
+  finalContent?: string;
 }
 
 export interface SendMessagePayload {
-  provider: string;
+  provider?: string;
   providerMessageId?: string;
 }
 
-export const draftClientMessage = async (clientId: string, template?: string) => {
+export const draftClientMessage = async (clientId: string, payload: DraftMessagePayload) => {
   try {
-    return await client.post<any, { aiDraft: string }>(`/clients/${clientId}/draft-message`, { template });
+    const res = await client.post<any, DraftMessageResponse>(`/clients/${clientId}/draft-message`, {
+      messageType: payload.messageType,
+      channel: payload.channel,
+      ...(payload.template ? { template: payload.template } : {}),
+    });
+    return res;
   } catch (err: any) {
     if (err?.statusCode === 404) {
       console.warn(`[MISSING ENDPOINT] POST /clients/${clientId}/draft-message for ClientProfile Message Drafter`);
@@ -46,9 +73,18 @@ export const draftClientMessage = async (clientId: string, template?: string) =>
   }
 };
 
+export const draftMessage = draftClientMessage;
+
 export const saveClientMessage = async (clientId: string, payload: SaveMessagePayload) => {
   try {
-    return await client.post<any, ClientMessageDto>(`/clients/${clientId}/messages`, payload);
+    const bodyToSend = {
+      messageType: payload.messageType,
+      channel: payload.channel,
+      body: payload.body || payload.finalContent || payload.aiDraft || "",
+      aiDraft: payload.aiDraft || payload.body || "",
+      finalContent: payload.finalContent || payload.body || "",
+    };
+    return await client.post<any, ClientMessageDto>(`/clients/${clientId}/messages`, bodyToSend);
   } catch (err: any) {
     if (err?.statusCode === 404) {
       console.warn(`[MISSING ENDPOINT] POST /clients/${clientId}/messages for ClientProfile Save Message`);
@@ -57,9 +93,9 @@ export const saveClientMessage = async (clientId: string, payload: SaveMessagePa
   }
 };
 
-export const getClientMessages = async (clientId: string) => {
+export const getClientMessages = async (clientId: string, params?: { limit?: number }) => {
   try {
-    return await client.get<any, ClientMessagesResponse>(`/clients/${clientId}/messages`);
+    return await client.get<any, ClientMessagesResponse>(`/clients/${clientId}/messages`, { params });
   } catch (err: any) {
     if (err?.statusCode === 404) {
       console.warn(`[MISSING ENDPOINT] GET /clients/${clientId}/messages for ClientProfile Messages List`);

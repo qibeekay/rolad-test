@@ -36,7 +36,7 @@ export interface StageDistributionResponse {
 
 export interface BriefingResponse {
   date: string;
-  body: string;
+  body: string | null;
 }
 
 export interface NotificationItem {
@@ -57,6 +57,8 @@ export interface ApprovalItem {
   requestedByName?: string;
   createdAt: string;
   payload?: Record<string, any>;
+  aiSummary?: string | null;
+  cachedSummary?: string | null;
 }
 
 export interface GlobalActivityItem {
@@ -113,11 +115,24 @@ export const getStageDistribution = async () => {
 export const getDashboardBriefing = () =>
   client.get<any, BriefingResponse | null>("/dashboard/briefing");
 
+export const getBriefing = getDashboardBriefing;
+
 export const getNotifications = () =>
   client.get<any, NotificationItem[]>("/notifications");
 
 export const markNotificationRead = (id: string) =>
   client.post<any, any>(`/notifications/${id}/read`);
+
+export interface SubmitApprovalPayload {
+  requestType: string;
+  title: string;
+  description?: string;
+  relatedClientId?: string;
+  payload?: Record<string, any>;
+}
+
+export const submitApproval = (payload: SubmitApprovalPayload) =>
+  client.post<any, ApprovalItem>("/approvals/submit", payload);
 
 export const getApprovals = (
   status: "pending" | "approved" | "rejected" | "all" | string = "pending",

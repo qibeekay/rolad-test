@@ -6,7 +6,7 @@ import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import { toast } from "../../utils/toast";
-import { useProjects } from "../../shared/hooks/useLiveQueries";
+import { useProjects, useSubmitApprovalMutation } from "../../shared/hooks/useLiveQueries";
 import { Compass, MapPin, ClipboardList, Send, ArrowRight } from "lucide-react";
 import { formatLabel } from "../../utils/formatters";
 
@@ -25,6 +25,7 @@ export default function Projects() {
   } = useMockStore();
 
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
+  const submitApprovalMutation = useSubmitApprovalMutation();
   const { data: projectsApiData, isLoading: isProjectsLoading } = useProjects();
 
   const rawProjectsList = Array.isArray(projectsApiData)
@@ -520,24 +521,53 @@ export default function Projects() {
               toast.error("Please fill out Title and Details.");
               return;
             }
-            submitApprovalRequest({
-              title: `${reqType}: ${reqTitle}`,
-              requestedBy: `${user?.name || "Project Officer"} (${role})`,
-              cost: reqCost || "OPERATIONAL",
-              details: reqDetails,
-              clientCode: targetClientCode,
-            });
-            toast.success("Validation action request submitted successfully!");
-            logActivity(
-              `Submitted approval request "${reqType}: ${reqTitle}" for client code ${targetClientCode}`,
-              user?.name || role,
-            );
+            const approvalTitle = `${reqType}: ${reqTitle}`;
 
-            // Reset
-            setReqTitle("");
-            setReqDetails("");
-            setReqCost("");
-            setShowActionRequestModal(false);
+            const isUuid = (id?: string) =>
+              Boolean(id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+            const matchedClient = clients.find((c: any) => c.code === targetClientCode || c.id === targetClientCode);
+            const targetUuid = matchedClient?.id || (isUuid(targetClientCode) ? targetClientCode : undefined);
+
+            submitApprovalMutation.mutate(
+              {
+                requestType: reqType.toLowerCase().replace(/\s+/g, "_"),
+                title: approvalTitle,
+                description: reqDetails,
+                ...(targetUuid ? { relatedClientId: targetUuid } : {}),
+                payload: {
+                  clientCode: targetClientCode,
+                  cost: reqCost || "OPERATIONAL",
+                  details: reqDetails,
+                },
+              },
+              {
+                onSuccess: () => {
+                  submitApprovalRequest({
+                    title: approvalTitle,
+                    requestedBy: `${user?.name || "Project Officer"} (${role})`,
+                    cost: reqCost || "OPERATIONAL",
+                    details: reqDetails,
+                    clientCode: targetClientCode,
+                  });
+                  toast.success("Validation action request submitted successfully!");
+                  logActivity(
+                    `Submitted approval request "${reqType}: ${reqTitle}" for client code ${targetClientCode}`,
+                    user?.name || role,
+                  );
+
+                  // Reset and close modal
+                  setReqTitle("");
+                  setReqDetails("");
+                  setReqCost("");
+                  setShowActionRequestModal(false);
+                },
+                onError: (err: any) => {
+                  toast.error(
+                    err?.messages?.[0] || err?.message || "Failed to submit approval request.",
+                  );
+                },
+              },
+            );
           };
 
           return (
@@ -754,7 +784,8 @@ export default function Projects() {
                     <Button
                       variant="primary"
                       type="submit"
-                      className="w-full bg-brand-teal text-white py-1.5 animate-pulse"
+                      isLoading={submitApprovalMutation.isPending}
+                      className="w-full bg-brand-teal text-white py-1.5"
                     >
                       Submit Request
                     </Button>

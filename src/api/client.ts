@@ -24,12 +24,16 @@ const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "https://rolad-api.vercel.app/api/v1",
 });
 
-// Request Interceptor: Attach JWT Bearer Access Token
+// Request Interceptor: Attach JWT Bearer Access Token & X-Service-Key Header
 client.interceptors.request.use(
   (config) => {
     const token = useAuthStore.getState().accessToken;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    const serviceKey = import.meta.env.VITE_X_SERVICE_KEY;
+    if (serviceKey && !config.url?.endsWith("/health") && config.url !== "/") {
+      config.headers["X-Service-Key"] = serviceKey;
     }
     return config;
   },

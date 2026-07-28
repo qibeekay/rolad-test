@@ -42,9 +42,11 @@ export function useStageDistribution(enabled: boolean = true) {
 export function useDashboardBriefing(enabled: boolean = true) {
   return useQuery({
     queryKey: ["dashboard-briefing"],
-    queryFn: () => dbApi.getDashboardBriefing(),
+    queryFn: () => dbApi.getBriefing(),
     enabled,
-    staleTime: 5 * 60 * 1000, // 5 min cache for briefings
+    staleTime: 5 * 60 * 1000, // 5 min cache
+    gcTime: 24 * 60 * 60 * 1000, // 24h garbage collection
+    retry: 1, // fallback response is valid 200
   });
 }
 
@@ -77,6 +79,18 @@ export function useApprovals(status: "pending" | "approved" | "rejected" | "all"
   return useQuery({
     queryKey: ["approvals-list", status],
     queryFn: () => dbApi.getApprovals(status),
+  });
+}
+
+export function useSubmitApprovalMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: dbApi.SubmitApprovalPayload) =>
+      dbApi.submitApproval(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["approvals-list"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
+    },
   });
 }
 
