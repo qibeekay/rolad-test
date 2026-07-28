@@ -560,7 +560,7 @@ export default function MarketingDashboard() {
                 </Button>
               )}
             </div>
-            <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
+            <div className="space-y-4 max-h-75 overflow-y-auto pr-1">
               {isCampaignsLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <div

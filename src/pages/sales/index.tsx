@@ -290,7 +290,9 @@ export default function SalesDashboard() {
                   <thead>
                     <tr className="border-b border-border-warm text-[10px] font-bold text-muted-gray uppercase tracking-wider bg-neutral-50/30">
                       <th className="px-6 py-3">Client Reference</th>
-                      <th className="px-6 py-3 text-brand-olive">Sales Agent</th>
+                      <th className="px-6 py-3 text-brand-olive">
+                        Sales Agent
+                      </th>
                       <th className="px-6 py-3">Payout Amt</th>
                       <th className="px-6 py-3">Due Date</th>
                       <th className="px-6 py-3">Status</th>
@@ -507,7 +509,7 @@ export default function SalesDashboard() {
 
           {/* Deep-link referral list */}
           {selectedSource && (
-            <div className="pt-2 border-t border-border-warm/60 space-y-2.5 animate-fade-in max-h-[180px] overflow-y-auto pr-1">
+            <div className="pt-2 border-t border-border-warm/60 space-y-2.5 animate-fade-in max-h-45 overflow-y-auto pr-1">
               <span className="text-[9px] font-bold text-muted-gray uppercase block tracking-wider">
                 Select Client to view Profile:
               </span>

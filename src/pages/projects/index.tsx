@@ -6,7 +6,10 @@ import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
 import Select from "../../components/Select";
 import { toast } from "../../utils/toast";
-import { useProjects, useSubmitApprovalMutation } from "../../shared/hooks/useLiveQueries";
+import {
+  useProjects,
+  useSubmitApprovalMutation,
+} from "../../shared/hooks/useLiveQueries";
 import { Compass, MapPin, ClipboardList, Send, ArrowRight } from "lucide-react";
 import { formatLabel } from "../../utils/formatters";
 
@@ -161,73 +164,91 @@ export default function Projects() {
               </p>
             ) : (
               activeProjects.map((project: any) => (
-              <div
-                key={project.id}
-                onClick={() => setSelectedProject(project.id)}
-                className={`p-4 border rounded-lg cursor-pointer transition-all ${
-                  selectedProject === project.id
-                    ? "border-brand-teal bg-brand-teal/5 shadow-sm"
-                    : "border-border-warm hover:bg-neutral-50"
-                }`}
-              >
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="font-serif font-bold text-charcoal">
-                      {project.landName}
-                    </h3>
-                    <p className="text-xs text-muted-gray mt-0.5">
-                      {project.estateLabel}
-                    </p>
+                <div
+                  key={project.id}
+                  onClick={() => setSelectedProject(project.id)}
+                  className={`p-4 border rounded-lg cursor-pointer transition-all ${
+                    selectedProject === project.id
+                      ? "border-brand-teal bg-brand-teal/5 shadow-sm"
+                      : "border-border-warm hover:bg-neutral-50"
+                  }`}
+                >
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-serif font-bold text-charcoal">
+                        {project.landName}
+                      </h3>
+                      <p className="text-xs text-muted-gray mt-0.5">
+                        {project.estateLabel}
+                      </p>
+                    </div>
+                    <span className="flex items-center gap-1 text-[10px] text-brand-teal font-mono">
+                      <MapPin className="w-3.5 h-3.5" />
+                      {project.coordinates}
+                    </span>
                   </div>
-                  <span className="flex items-center gap-1 text-[10px] text-brand-teal font-mono">
-                    <MapPin className="w-3.5 h-3.5" />
-                    {project.coordinates}
-                  </span>
-                </div>
 
-                {/* Milestones brief */}
-                {role !== "Administrator" ? (
-                  <div className="grid grid-cols-3 gap-3 mt-4 text-[10px] uppercase font-bold text-center">
-                    <div className="p-2 bg-white rounded border border-border-warm/60">
-                      <p className="text-muted-gray text-[8px] tracking-wide mb-1">
-                        Architectural
-                      </p>
-                      <span
-                        className={`px-1.5 py-0.5 rounded ${
-                          project.architectural === "completed"
-                            ? "text-brand-olive bg-brand-olive/10"
-                            : project.architectural === "in_progress"
-                              ? "text-status-due-soon bg-status-due-soon/10"
-                              : "text-muted-gray bg-neutral-100"
-                        }`}
-                      >
-                        {formatLabel(project.architectural)}
-                      </span>
+                  {/* Milestones brief */}
+                  {role !== "Administrator" ? (
+                    <div className="grid grid-cols-3 gap-3 mt-4 text-[10px] uppercase font-bold text-center">
+                      <div className="p-2 bg-white rounded border border-border-warm/60">
+                        <p className="text-muted-gray text-[8px] tracking-wide mb-1">
+                          Architectural
+                        </p>
+                        <span
+                          className={`px-1.5 py-0.5 rounded ${
+                            project.architectural === "completed"
+                              ? "text-brand-olive bg-brand-olive/10"
+                              : project.architectural === "in_progress"
+                                ? "text-status-due-soon bg-status-due-soon/10"
+                                : "text-muted-gray bg-neutral-100"
+                          }`}
+                        >
+                          {formatLabel(project.architectural)}
+                        </span>
+                      </div>
+
+                      <div className="p-2 bg-white rounded border border-border-warm/60">
+                        <p className="text-muted-gray text-[8px] tracking-wide mb-1">
+                          Structural
+                        </p>
+                        <span
+                          className={`px-1.5 py-0.5 rounded ${
+                            project.structural === "completed"
+                              ? "text-brand-olive bg-brand-olive/10"
+                              : project.structural === "in_progress"
+                                ? "text-status-due-soon bg-status-due-soon/10"
+                                : "text-muted-gray bg-neutral-100"
+                          }`}
+                        >
+                          {formatLabel(project.structural)}
+                        </span>
+                      </div>
+
+                      <div className="p-2 bg-white rounded border border-border-warm/60">
+                        <p className="text-muted-gray text-[8px] tracking-wide mb-1">
+                          Civil
+                        </p>
+                        <span
+                          className={`px-1.5 py-0.5 rounded ${
+                            project.civil === "completed"
+                              ? "text-brand-olive bg-brand-olive/10"
+                              : project.civil === "in_progress"
+                                ? "text-status-due-soon bg-status-due-soon/10"
+                                : "text-muted-gray bg-neutral-100"
+                          }`}
+                        >
+                          {formatLabel(project.civil)}
+                        </span>
+                      </div>
                     </div>
-
-                    <div className="p-2 bg-white rounded border border-border-warm/60">
-                      <p className="text-muted-gray text-[8px] tracking-wide mb-1">
-                        Structural
-                      </p>
-                      <span
-                        className={`px-1.5 py-0.5 rounded ${
-                          project.structural === "completed"
-                            ? "text-brand-olive bg-brand-olive/10"
-                            : project.structural === "in_progress"
-                              ? "text-status-due-soon bg-status-due-soon/10"
-                              : "text-muted-gray bg-neutral-100"
-                        }`}
-                      >
-                        {formatLabel(project.structural)}
+                  ) : (
+                    <div className="mt-4 text-[10px] uppercase font-bold bg-white p-2.5 rounded border border-border-warm/60 flex justify-between items-center">
+                      <span className="text-muted-gray text-[8px] tracking-wide">
+                        Civil Works Status:
                       </span>
-                    </div>
-
-                    <div className="p-2 bg-white rounded border border-border-warm/60">
-                      <p className="text-muted-gray text-[8px] tracking-wide mb-1">
-                        Civil
-                      </p>
                       <span
-                        className={`px-1.5 py-0.5 rounded ${
+                        className={`px-2 py-0.5 rounded font-extrabold ${
                           project.civil === "completed"
                             ? "text-brand-olive bg-brand-olive/10"
                             : project.civil === "in_progress"
@@ -238,28 +259,10 @@ export default function Projects() {
                         {formatLabel(project.civil)}
                       </span>
                     </div>
-                  </div>
-                ) : (
-                  <div className="mt-4 text-[10px] uppercase font-bold bg-white p-2.5 rounded border border-border-warm/60 flex justify-between items-center">
-                    <span className="text-muted-gray text-[8px] tracking-wide">
-                      Civil Works Status:
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded font-extrabold ${
-                        project.civil === "completed"
-                          ? "text-brand-olive bg-brand-olive/10"
-                          : project.civil === "in_progress"
-                            ? "text-status-due-soon bg-status-due-soon/10"
-                            : "text-muted-gray bg-neutral-100"
-                      }`}
-                    >
-                      {formatLabel(project.civil)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ))
-          )}
+                  )}
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -524,9 +527,19 @@ export default function Projects() {
             const approvalTitle = `${reqType}: ${reqTitle}`;
 
             const isUuid = (id?: string) =>
-              Boolean(id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
-            const matchedClient = clients.find((c: any) => c.code === targetClientCode || c.id === targetClientCode);
-            const targetUuid = matchedClient?.id || (isUuid(targetClientCode) ? targetClientCode : undefined);
+              Boolean(
+                id &&
+                /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+                  id,
+                ),
+              );
+            const matchedClient = clients.find(
+              (c: any) =>
+                c.code === targetClientCode || c.id === targetClientCode,
+            );
+            const targetUuid =
+              matchedClient?.id ||
+              (isUuid(targetClientCode) ? targetClientCode : undefined);
 
             submitApprovalMutation.mutate(
               {
@@ -549,7 +562,9 @@ export default function Projects() {
                     details: reqDetails,
                     clientCode: targetClientCode,
                   });
-                  toast.success("Validation action request submitted successfully!");
+                  toast.success(
+                    "Validation action request submitted successfully!",
+                  );
                   logActivity(
                     `Submitted approval request "${reqType}: ${reqTitle}" for client code ${targetClientCode}`,
                     user?.name || role,
@@ -563,7 +578,9 @@ export default function Projects() {
                 },
                 onError: (err: any) => {
                   toast.error(
-                    err?.messages?.[0] || err?.message || "Failed to submit approval request.",
+                    err?.messages?.[0] ||
+                      err?.message ||
+                      "Failed to submit approval request.",
                   );
                 },
               },
@@ -596,7 +613,7 @@ export default function Projects() {
                       : "Track active operations status requests for Accounts payment confirmations, Admin logistics dispatch, or MD approvals."}
                   </p>
 
-                  <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                     {projectApprovals.length === 0 ? (
                       <p className="text-center italic py-10 text-muted-gray font-bold text-[10px]">
                         No active requests logged for this project.
@@ -858,7 +875,7 @@ export default function Projects() {
                   </strong>
                 </p>
 
-                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-75 overflow-y-auto pr-1">
                   {activeSubscribers.length === 0 ? (
                     <p className="text-center italic py-8 text-muted-gray">
                       No active client subscriptions mapped to this land.

@@ -601,7 +601,7 @@ export default function Dashboard() {
                 )
               }
               subtext="Overdue collections risk"
-              icon={<AlertCircle className="w-5 h-5 text-[#d64550]" />}
+              icon={<AlertCircle className="w-5 h-5 text-status-missed" />}
               variant="risk"
             />
           </>
@@ -636,7 +636,7 @@ export default function Dashboard() {
               )
             }
             subtext="Records with missing files"
-            icon={<AlertTriangle className="w-5 h-5 text-[#d98b2b]" />}
+            icon={<AlertTriangle className="w-5 h-5 text-status-late" />}
             variant="warning"
             onClick={() => setActiveModal("admin-needing-action")}
           />
@@ -671,7 +671,7 @@ export default function Dashboard() {
               )
             }
             subtext="Missing data/action items"
-            icon={<FileWarning className="w-5 h-5 text-[#d64550]" />}
+            icon={<FileWarning className="w-5 h-5 text-status-missed" />}
             variant="risk"
             onClick={() => setActiveModal("sales-update-required")}
           />
@@ -713,9 +713,17 @@ export default function Dashboard() {
       </div>
 
       {isExecutive ? (
-        <MdBriefPanel variant="embedded" clients={clients} approvals={approvals} />
+        <MdBriefPanel
+          variant="embedded"
+          clients={clients}
+          approvals={approvals}
+        />
       ) : (
-        <MdBriefPanel variant="floating-button" clients={clients} approvals={approvals} />
+        <MdBriefPanel
+          variant="floating-button"
+          clients={clients}
+          approvals={approvals}
+        />
       )}
 
       {/* Main Grid: Pipelines and Activity Stream */}
@@ -805,7 +813,7 @@ export default function Dashboard() {
               </h2>
             </div>
 
-            <div className="space-y-4 max-h-[380px] overflow-y-auto pr-1">
+            <div className="space-y-4 max-h-95 overflow-y-auto pr-1">
               {isActivityLoading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <div

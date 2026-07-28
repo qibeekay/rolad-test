@@ -1222,7 +1222,7 @@ export default function Accounts() {
                 Active land allocations and payment verification statuses.
               </p>
 
-              <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1">
+              <div className="space-y-3 max-h-112.5 overflow-y-auto pr-1">
                 {clients.filter(
                   (c) =>
                     c.journeyStage === "Allocation" ||

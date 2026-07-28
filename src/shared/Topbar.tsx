@@ -22,7 +22,7 @@ const Topbar = ({ toggleSidebar, isMobile }: TopbarProps) => {
   const unreadCount = notificationsList.filter((n: any) => !n.read).length;
 
   return (
-    <div className="w-full h-[84px] flex items-center justify-between px-6 mlg:px-8 bg-white border-b border-border-warm shrink-0 shadow-sm">
+    <div className="w-full h-21 flex items-center justify-between px-6 mlg:px-8 bg-white border-b border-border-warm shrink-0 shadow-sm">
       <div className="flex items-center flex-1">
         {/* Menu button - visible on mobile */}
         {isMobile && (

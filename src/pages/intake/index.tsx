@@ -7,7 +7,10 @@ import {
   useCreateIntakeInternalMutation,
 } from "../../features/clients/hooks/useClients";
 import { uploadFile } from "../../api/endpoints/uploads";
-import { bulkUploadClients, getBulkUploadTemplateBlob } from "../../api/endpoints/bulk-upload";
+import {
+  bulkUploadClients,
+  getBulkUploadTemplateBlob,
+} from "../../api/endpoints/bulk-upload";
 import { toast } from "../../utils/toast";
 import Skeleton from "../../components/Skeleton";
 import Button from "../../components/Button";
@@ -51,8 +54,12 @@ export default function Intake() {
   const [dob, setDob] = useState("");
   const [idType, setIdType] = useState("National ID");
   const [idNumber, setIdNumber] = useState("");
-  const [productType, setProductType] = useState<"Land & Property" | "Investment">("Land & Property");
-  const [installmentProfile, setInstallmentProfile] = useState("12 Months Milestone Plan");
+  const [productType, setProductType] = useState<
+    "Land & Property" | "Investment"
+  >("Land & Property");
+  const [installmentProfile, setInstallmentProfile] = useState(
+    "12 Months Milestone Plan",
+  );
   const [estateLabel, setEstateLabel] = useState("Lekki Oceanfront Gate B");
   const [coordinates, setCoordinates] = useState("6.4290° N, 3.4250° E");
   const [campaignDetails, setCampaignDetails] = useState("");
@@ -101,10 +108,13 @@ export default function Intake() {
         idType,
         idNumber,
         idFileUrl: idFileUrl || undefined,
-        productTypeCode: productType === "Land & Property" ? "land_property" : "investment",
+        productTypeCode:
+          productType === "Land & Property" ? "land_property" : "investment",
         installmentProfile,
-        estateLabel: productType === "Land & Property" ? estateLabel : undefined,
-        coordinates: productType === "Land & Property" ? coordinates : undefined,
+        estateLabel:
+          productType === "Land & Property" ? estateLabel : undefined,
+        coordinates:
+          productType === "Land & Property" ? coordinates : undefined,
         campaignDetails: campaignDetails || "Direct Onboarding",
       },
       {
@@ -121,10 +131,11 @@ export default function Intake() {
           setCampaignDetails("");
         },
         onError: (err: any) => {
-          const errMsg = err.messages?.[0] || err.message || "Failed to submit lead.";
+          const errMsg =
+            err.messages?.[0] || err.message || "Failed to submit lead.";
           toast.error(errMsg);
         },
-      }
+      },
     );
   };
 
@@ -138,18 +149,22 @@ export default function Intake() {
       { id: prospectId },
       {
         onSuccess: () => {
-          toast.success(`Client "${prospectName}" verified and onboarding initiated.`);
+          toast.success(
+            `Client "${prospectName}" verified and onboarding initiated.`,
+          );
         },
         onError: (err: any) => {
           toast.error(err.messages?.[0] || "Verification request failed.");
         },
-      }
+      },
     );
   };
 
   const handleRejectProspect = (id: string, name: string) => {
     if (isReadOnly) {
-      toast.error("Authorization Denied: Read-only access cannot reject leads.");
+      toast.error(
+        "Authorization Denied: Read-only access cannot reject leads.",
+      );
       return;
     }
     setRejectingProspect({ id, name });
@@ -202,9 +217,13 @@ export default function Intake() {
     try {
       toast.info("Uploading and parsing spreadsheet...");
       const res = await bulkUploadClients(file);
-      toast.success(`Spreadsheet processed: ${res.created} created, ${res.updated} updated.`);
+      toast.success(
+        `Spreadsheet processed: ${res.created} created, ${res.updated} updated.`,
+      );
       if (res.errors.length > 0) {
-        toast.info(`Note: ${res.errors.length} rows failed validation and were skipped.`);
+        toast.info(
+          `Note: ${res.errors.length} rows failed validation and were skipped.`,
+        );
         console.error("CSV Import row errors:", res.errors);
       }
     } catch (err: any) {
@@ -569,7 +588,7 @@ export default function Intake() {
             </span>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto max-h-[500px] pr-1">
+          <div className="flex-1 space-y-4 overflow-y-auto max-h-125 pr-1">
             {isLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
                 <div
@@ -603,7 +622,8 @@ export default function Intake() {
                       {prospect.fullName}
                     </h3>
                     <p className="text-[10px] text-brand-teal font-semibold mt-0.5">
-                      {prospect.productTypeLabel} • {prospect.idType} ({prospect.idNumber})
+                      {prospect.productTypeLabel} • {prospect.idType} (
+                      {prospect.idNumber})
                     </p>
                   </div>
 
@@ -629,7 +649,8 @@ export default function Intake() {
                     )}
                     {prospect.estateLabel && (
                       <p className="text-brand-olive font-medium">
-                        Allocation: {prospect.estateLabel} ({prospect.coordinates})
+                        Allocation: {prospect.estateLabel} (
+                        {prospect.coordinates})
                       </p>
                     )}
                   </div>
@@ -639,7 +660,9 @@ export default function Intake() {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => handleRejectProspect(prospect.id, prospect.fullName)}
+                        onClick={() =>
+                          handleRejectProspect(prospect.id, prospect.fullName)
+                        }
                         className="flex-1 py-1 text-[10px] font-bold text-status-missed bg-status-missed/5 hover:bg-status-missed/10 border-none"
                       >
                         <X className="w-3.5 h-3.5 mr-1" />
@@ -649,7 +672,9 @@ export default function Intake() {
                         size="sm"
                         variant="primary"
                         isLoading={confirmIntakeMutation.isPending}
-                        onClick={() => handleApproveProspect(prospect.id, prospect.fullName)}
+                        onClick={() =>
+                          handleApproveProspect(prospect.id, prospect.fullName)
+                        }
                         className="flex-1 py-1 text-[10px] font-bold text-white bg-brand-teal hover:bg-brand-teal/95"
                       >
                         <Check className="w-3.5 h-3.5 mr-1" />
@@ -690,7 +715,8 @@ export default function Intake() {
               "{rejectingProspect.name}"
             </p>
             <p className="text-muted-gray mb-4">
-              Please specify the rejection justification reason for declining this prospect:
+              Please specify the rejection justification reason for declining
+              this prospect:
             </p>
             <textarea
               required

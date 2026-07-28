@@ -71,7 +71,7 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-bg-warm flex flex-col justify-between relative overflow-hidden select-none">
       {/* Top ambient glow/gradient decor */}
-      <div className="absolute top-0 inset-x-0 h-[6px] bg-gradient-to-r from-brand-teal via-brand-lime to-brand-olive z-50" />
+      <div className="absolute top-0 inset-x-0 h-1.5 bg-linear-to-r from-brand-teal via-brand-lime to-brand-olive z-50" />
       <div className="absolute top-0 right-0 w-96 h-96 bg-brand-teal/5 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-96 h-96 bg-brand-lime/5 rounded-full blur-3xl pointer-events-none" />
 
@@ -135,7 +135,7 @@ export default function Login() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-white/95 border border-border-warm rounded-2xl p-8 max-w-md w-full shadow-2xl relative overflow-hidden animate-scale-up">
             {/* Design accents */}
-            <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-brand-teal to-brand-lime" />
+            <div className="absolute top-0 inset-x-0 h-1 bg-linear-to-r from-brand-teal to-brand-lime" />
 
             {/* Close Button */}
             <button

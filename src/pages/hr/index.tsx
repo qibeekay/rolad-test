@@ -40,7 +40,12 @@ export default function HR() {
     name: `${s.firstName} ${s.lastName}`,
     role: s.roleLabel,
     email: s.email,
-    status: s.status === "active" ? "Active" : s.status === "on_leave" ? "On Leave" : "Suspended",
+    status:
+      s.status === "active"
+        ? "Active"
+        : s.status === "on_leave"
+          ? "On Leave"
+          : "Suspended",
     appraisal: s.appraisalStatus || "Awaiting Evaluation",
     leaveBalance: s.leaveBalanceDays || 20,
     onboardingDocs: s.onboardingDocs || {},
@@ -69,7 +74,9 @@ export default function HR() {
       },
       {
         onSuccess: () => {
-          const empName = employees.find((emp) => emp.id === selectedEmployee)?.name || "Employee";
+          const empName =
+            employees.find((emp) => emp.id === selectedEmployee)?.name ||
+            "Employee";
           toast.success(`Appraisal log recorded for ${empName}`);
           setSelectedEmployee(null);
           setAppraisalNotes("");
@@ -77,11 +84,15 @@ export default function HR() {
         onError: (err: any) => {
           toast.error(err.messages?.[0] || "Failed to update appraisal.");
         },
-      }
+      },
     );
   };
 
-  const handleLeaveAction = (id: string, name: string, status: "Approved" | "Rejected") => {
+  const handleLeaveAction = (
+    id: string,
+    name: string,
+    status: "Approved" | "Rejected",
+  ) => {
     leaveMutation.mutate(
       { id, status },
       {
@@ -91,7 +102,7 @@ export default function HR() {
         onError: (err: any) => {
           toast.error(err.messages?.[0] || "Failed to log leave status.");
         },
-      }
+      },
     );
   };
 
@@ -148,7 +159,10 @@ export default function HR() {
                   </thead>
                   <tbody className="divide-y divide-border-warm text-xs text-charcoal font-medium">
                     {employees.map((emp) => (
-                      <tr key={emp.id} className="hover:bg-neutral-50/50 transition-colors">
+                      <tr
+                        key={emp.id}
+                        className="hover:bg-neutral-50/50 transition-colors"
+                      >
                         <td className="px-6 py-4">
                           <span className="font-bold text-charcoal block">
                             {emp.name}
@@ -202,7 +216,10 @@ export default function HR() {
               Conduct performance logs and file evaluations for active staff.
             </p>
 
-            <form onSubmit={handleAppraisalSubmit} className="space-y-4 text-xs font-semibold">
+            <form
+              onSubmit={handleAppraisalSubmit}
+              className="space-y-4 text-xs font-semibold"
+            >
               <div>
                 <label className="text-[9px] uppercase font-bold text-muted-gray block mb-1">
                   Select Staff
@@ -268,7 +285,7 @@ export default function HR() {
               </h2>
             </div>
 
-            <div className="space-y-3 max-h-[250px] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-62.5 overflow-y-auto pr-1">
               {leaveRequests.length === 0 ? (
                 <div className="text-center py-6 text-xs italic text-muted-gray flex flex-col justify-center items-center">
                   <CheckCircle className="w-10 h-10 text-brand-olive/20 mb-2" />
@@ -294,13 +311,17 @@ export default function HR() {
 
                     <div className="flex gap-2 pt-1 border-t border-border-warm/60">
                       <button
-                        onClick={() => handleLeaveAction(req.id, req.name, "Rejected")}
+                        onClick={() =>
+                          handleLeaveAction(req.id, req.name, "Rejected")
+                        }
                         className="flex-1 py-1 text-[10px] font-bold text-status-missed bg-status-missed/5 hover:bg-status-missed/10 rounded cursor-pointer border-none"
                       >
                         Reject
                       </button>
                       <button
-                        onClick={() => handleLeaveAction(req.id, req.name, "Approved")}
+                        onClick={() =>
+                          handleLeaveAction(req.id, req.name, "Approved")
+                        }
                         className="flex-1 py-1 text-[10px] font-bold text-white bg-brand-teal hover:bg-brand-teal/95 rounded cursor-pointer border-none"
                       >
                         Approve

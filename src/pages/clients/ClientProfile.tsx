@@ -880,7 +880,7 @@ export default function ClientProfile() {
                   return (
                     <div key={stageItem.stageId} className="relative">
                       <div
-                        className={`absolute -left-[31px] top-0.5 w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center transition-all ${
+                        className={`absolute -left-7.75 top-0.5 w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center transition-all ${
                           isCurrent
                             ? "bg-brand-lime border-brand-teal scale-110 z-10"
                             : isActive
