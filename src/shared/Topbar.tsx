@@ -34,7 +34,7 @@ const Topbar = ({ toggleSidebar, isMobile }: TopbarProps) => {
           </button>
         )}
 
-        {/* search bar */}
+        {/* search bar
         <div className="px-3 bg-white rounded-lg border border-border-warm flex items-center gap-2 max-w-sm w-full">
           <div>
             <img
@@ -49,6 +49,7 @@ const Topbar = ({ toggleSidebar, isMobile }: TopbarProps) => {
             placeholder="Search operational data..."
           />
         </div>
+        */}
       </div>
 
       {/* right section */}

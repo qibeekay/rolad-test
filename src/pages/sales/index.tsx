@@ -207,7 +207,17 @@ export default function SalesDashboard() {
             payouts.
           </p>
         </div>
-        <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
+        <div className="flex items-center gap-3 flex-wrap">
+          <Button
+            variant="primary"
+            icon={<PieChart className="w-4 h-4 text-white" />}
+            onClick={() => navigate("/sales/revenue-sources")}
+            className="bg-brand-teal text-white hover:bg-brand-teal/95 font-bold text-xs py-2.5 px-5 rounded-lg shadow-sm cursor-pointer"
+          >
+            View Revenue Sources
+          </Button>
+          <TimeRangePicker onChange={(rangeState) => setTimeRange(rangeState)} />
+        </div>
       </div>
 
       {/* Earnings Breakdown Matrix (Live API KPIs) */}
@@ -452,6 +462,14 @@ export default function SalesDashboard() {
             Segregate referred income pipelines by campaigns (Internal) vs
             Broker referrals (External) channels.
           </p>
+
+          <Button
+            variant="secondary"
+            onClick={() => navigate("/sales/revenue-sources")}
+            className="w-full bg-brand-teal/10 text-brand-teal hover:bg-brand-teal/20 border-none font-bold text-xs py-2 rounded-lg cursor-pointer"
+          >
+            Open Full Revenue Sources Console →
+          </Button>
 
           <div className="space-y-3">
             {/* Internal Origin Row */}

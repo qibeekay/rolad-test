@@ -23,7 +23,9 @@ const hasPermissionForRoute = (
     case "Administrator":
       return path !== "/accounts" && path !== "/marketing" && path !== "/sales";
     case "Accounts Lead":
-      return path !== "/hr" && path !== "/marketing";
+    case "Account Officer":
+    case "Accounts Officer":
+      return path !== "/hr" && path !== "/marketing" && path !== "/management";
     case "Project Manager":
       return (
         path !== "/accounts" &&

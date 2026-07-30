@@ -9,6 +9,7 @@ import { Lock } from "lucide-react";
 const Login = lazy(() => import("../pages/login"));
 const ClientProfile = lazy(() => import("../pages/clients/ClientProfile"));
 const Intake = lazy(() => import("../pages/intake"));
+const RevenueSources = lazy(() => import("../pages/sales/RevenueSources"));
 const NotFound = lazy(() => import("../pages/notFound"));
 
 // Allowed roles map matching the specifications matrix
@@ -50,7 +51,6 @@ const ROUTE_ROLE_LIMITS: Record<string, string[]> = {
   "/management": [
     "MD / CEO",
     "Administrator",
-    "Accounts Lead",
     "Project Manager",
   ],
   "/intake": [
@@ -70,6 +70,7 @@ const ROUTE_ROLE_LIMITS: Record<string, string[]> = {
   ],
   "/sales": ["MD / CEO", "Accounts Lead", "Sales Officer"], // Administrator removed per §6 matrix
   "/sales/release-payout": ["MD / CEO", "Accounts Lead", "Sales Officer"],
+  "/sales/revenue-sources": ["MD / CEO", "Accounts Lead", "Sales Officer"],
   "/marketing": ["MD / CEO", "Marketing Officer"], // Administrator completely cut from Marketing
   "/marketing/leads": ["MD / CEO", "Marketing Officer"],
   "/messages": [], // Disabled for all roles for now
@@ -187,6 +188,20 @@ const AppRoutes = () => {
             <RoleGuard path="/intake">
               <Suspense fallback={<div className="p-8">Loading Intake...</div>}>
                 <Intake />
+              </Suspense>
+            </RoleGuard>
+          }
+        />
+
+        {/* Revenue Sources Executive Route */}
+        <Route
+          path="/sales/revenue-sources"
+          element={
+            <RoleGuard path="/sales/revenue-sources">
+              <Suspense
+                fallback={<div className="p-8">Loading Revenue Sources...</div>}
+              >
+                <RevenueSources />
               </Suspense>
             </RoleGuard>
           }

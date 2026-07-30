@@ -140,12 +140,24 @@ export default function Accounts() {
 
   // Drawers and Modals States
   const [showLogPaymentDrawer, setShowLogPaymentDrawer] = useState(false);
+  const [showLogRevenueDrawer, setShowLogRevenueDrawer] = useState(false);
   const [showCommissionModal, setShowCommissionModal] = useState(false);
   const [showRoiDrawer, setShowRoiDrawer] = useState(false);
   const [showCommissionDrawer, setShowCommissionDrawer] = useState(false);
   const [showRevenueSourceDashboard, setShowRevenueSourceDashboard] =
     useState(false);
   const [selectedReceiptRow, setSelectedReceiptRow] = useState<any>(null);
+
+  // Log Revenue Form State (matching POST /api/v1/accounts/log-revenue)
+  const [revClientId, setRevClientId] = useState("");
+  const [revAmount, setRevAmount] = useState("");
+  const [revSourceType, setRevSourceType] = useState("internal_campaign");
+  const [revSourceName, setRevSourceName] = useState("Instagram Promo 2026");
+  const [revAgentId, setRevAgentId] = useState("Zainab Yusuf");
+  const [revPaymentMethod, setRevPaymentMethod] = useState("bank_transfer");
+  const [revTransactionRef, setRevTransactionRef] = useState("");
+  const [revInstallmentNumber, setRevInstallmentNumber] = useState(1);
+  const [revNote, setRevNote] = useState("");
 
   // Log Payments Form State
   const [searchQuery, setSearchQuery] = useState("");
@@ -504,6 +516,59 @@ export default function Accounts() {
     }
   };
 
+  // Handle Log Revenue Submission (POST /api/v1/accounts/log-revenue)
+  const handleRevenueLogSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!revAmount.trim()) {
+      toast.error("Please enter a valid revenue amount.");
+      return;
+    }
+    const amtVal = parseFloat(revAmount.replace(/[^0-9.]/g, ""));
+    const amountKobo = toKoboInt(amtVal).toString();
+
+    const targetClientId =
+      revClientId || combinedClients[0]?.id || "RC-DEFAULT";
+
+    logAccountRevenueMutation.mutate(
+      {
+        clientId: targetClientId,
+        type: "revenue_entry",
+        amountKobo,
+        status: "approved",
+        note: revNote || `Logged revenue entry for ${revSourceName}`,
+        sourceType: revSourceType,
+        sourceName: revSourceName,
+        responsibleAgentId: revAgentId,
+        proofUrl: uploadedReceipt ? uploadedReceipt.name : "receipt.pdf",
+        transactionRef: revTransactionRef || `TXN-${Date.now()}`,
+        paymentMethod: revPaymentMethod,
+        installmentNumber: revInstallmentNumber,
+      },
+      {
+        onSuccess: () => {
+          toast.success(
+            `Successfully logged revenue of ₦${amtVal.toLocaleString()} under ${revSourceName}!`,
+          );
+          logActivity(
+            `Logged revenue of ₦${amtVal.toLocaleString()} (${revSourceName} • ${revSourceType})`,
+            user?.name || role,
+          );
+          setShowLogRevenueDrawer(false);
+          setRevAmount("");
+          setRevTransactionRef("");
+          setRevNote("");
+        },
+        onError: (err: any) => {
+          toast.error(
+            err.messages?.[0] ||
+              err.message ||
+              "Failed to log revenue entry with backend server.",
+          );
+        },
+      },
+    );
+  };
+
   // Handle Commission Log
   const handleCommissionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -783,9 +848,18 @@ export default function Accounts() {
             <>
               <Button
                 variant="primary"
-                icon={<Plus className="w-4 h-4 text-white" />}
+                icon={<TrendingUp className="w-4 h-4 text-white" />}
+                onClick={() => setShowLogRevenueDrawer(true)}
+                className="bg-brand-teal text-white hover:bg-brand-teal/95 font-extrabold text-xs py-2.5 px-6 shadow-sm rounded-lg cursor-pointer"
+              >
+                Log Revenue
+              </Button>
+
+              <Button
+                variant="secondary"
+                icon={<Plus className="w-4 h-4 text-charcoal" />}
                 onClick={() => setShowLogPaymentDrawer(true)}
-                className="bg-brand-teal text-white hover:bg-brand-teal/95 font-extrabold text-xs py-2.5 px-6 shadow-sm rounded-lg"
+                className="bg-neutral-100 hover:bg-neutral-200 border-none font-bold text-xs py-2 px-4 rounded-lg cursor-pointer"
               >
                 Log Payments (Receipts)
               </Button>
@@ -794,7 +868,7 @@ export default function Accounts() {
                 variant="secondary"
                 icon={<MoneyIcon className="w-4 h-4 text-charcoal" />}
                 onClick={() => setShowCommissionModal(true)}
-                className="bg-neutral-100 hover:bg-neutral-200 border-none font-bold text-xs py-2 px-4 rounded-lg"
+                className="bg-neutral-100 hover:bg-neutral-200 border-none font-bold text-xs py-2 px-4 rounded-lg cursor-pointer"
               >
                 Log Commission
               </Button>
@@ -830,7 +904,7 @@ export default function Accounts() {
             onClick={() => setShowAuditTrailDrawer(true)}
             className="bg-brand-teal/10 text-brand-teal hover:bg-brand-teal/20 border-none font-bold text-xs py-2 px-4 rounded-lg"
           >
-            Audit Trail Log
+            Auditing Logs
           </Button>
 
           <Button
@@ -1570,6 +1644,240 @@ export default function Accounts() {
       )}
 
       {/* ======================================================== */}
+      {/* DRAWER PANE: Log Revenue Drawer (POST /api/v1/accounts/log-revenue) */}
+      {/* ======================================================== */}
+      {showLogRevenueDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-charcoal/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white border-l border-border-warm h-full max-w-lg w-full shadow-2xl p-8 flex flex-col justify-between animate-slide-in relative overflow-y-auto">
+            <button
+              onClick={() => setShowLogRevenueDrawer(false)}
+              className="absolute top-4 right-4 text-muted-gray hover:text-charcoal cursor-pointer p-1 rounded-full hover:bg-neutral-100"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-6 flex-1 pr-1">
+              <div className="flex items-center gap-2 pb-3 border-b border-border-warm/60">
+                <TrendingUp className="w-5 h-5 text-brand-teal" />
+                <h3 className="font-serif text-lg font-bold text-brand-teal">
+                  Log Revenue Entry
+                </h3>
+              </div>
+
+              <form
+                onSubmit={handleRevenueLogSubmit}
+                className="space-y-4 text-xs font-semibold"
+              >
+                {/* 1. Client Lookup */}
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                    Select Client Profile
+                  </label>
+                  <Select
+                    options={combinedClients.map((c: any) => ({
+                      value: c.id,
+                      label: `${c.name} (${c.code}) - ${c.productType}`,
+                    }))}
+                    value={revClientId || combinedClients[0]?.id || ""}
+                    onChange={(val) => setRevClientId(val)}
+                    className="w-full font-semibold"
+                  />
+                </div>
+
+                {/* 2. Revenue Amount */}
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                    Revenue Amount ($)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={revAmount}
+                    onChange={(e) => setRevAmount(e.target.value)}
+                    placeholder="e.g. 5,000,000"
+                    className="w-full px-3 py-2 border border-border-warm rounded focus:border-brand-teal outline-none font-medium"
+                  />
+                </div>
+
+                {/* 3. Source Type */}
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                    Source Type Attribution
+                  </label>
+                  <Select
+                    options={[
+                      {
+                        value: "internal_campaign",
+                        label:
+                          "Internal Campaign (Social, Ads, Newsletter, Waik-in)",
+                      },
+                      {
+                        value: "external",
+                        label:
+                          "External Channel (Corporate Partner, Agents, Referral)",
+                      },
+                      // {
+                      //   value: "referral",
+                      //   label: "Broker / Agent Referral",
+                      // },
+                      // {
+                      //   value: "organic",
+                      //   label: "Organic Direct (Walk-in / Website)",
+                      // },
+                    ]}
+                    value={revSourceType}
+                    onChange={(val) => setRevSourceType(val)}
+                    className="w-full"
+                  />
+                </div>
+
+                {/* 4. Source / Campaign Name */}
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                    Source Name / Campaign Reference
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={revSourceName}
+                    onChange={(e) => setRevSourceName(e.target.value)}
+                    placeholder="e.g. Instagram Promo 2026, Apex Broker"
+                    className="w-full px-3 py-2 border border-border-warm rounded focus:border-brand-teal outline-none font-medium"
+                  />
+                </div>
+
+                {/* 5. Responsible Agent & Payment Method */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                      Responsible Agent
+                    </label>
+                    <input
+                      type="text"
+                      value={revAgentId}
+                      onChange={(e) => setRevAgentId(e.target.value)}
+                      placeholder="e.g. Zainab Yusuf"
+                      className="w-full px-3 py-2 border border-border-warm rounded focus:border-brand-teal outline-none font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                      Payment Method
+                    </label>
+                    <Select
+                      options={[
+                        { value: "bank_transfer", label: "Bank Transfer" },
+                        { value: "cheque", label: "Cheque" },
+                        { value: "card", label: "Debit/Credit Card" },
+                        { value: "pos", label: "POS Terminal" },
+                        { value: "cash", label: "Direct Cash Deposit" },
+                      ]}
+                      value={revPaymentMethod}
+                      onChange={(val) => setRevPaymentMethod(val)}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+
+                {/* 6. Transaction Reference & Installment Number */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                      Transaction Reference
+                    </label>
+                    <input
+                      type="text"
+                      value={revTransactionRef}
+                      onChange={(e) => setRevTransactionRef(e.target.value)}
+                      placeholder="e.g. TXN-883921"
+                      className="w-full px-3 py-2 border border-border-warm rounded focus:border-brand-teal outline-none font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                      Installment #
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={revInstallmentNumber}
+                      onChange={(e) =>
+                        setRevInstallmentNumber(parseInt(e.target.value) || 1)
+                      }
+                      className="w-full px-3 py-2 border border-border-warm rounded focus:border-brand-teal outline-none font-medium"
+                    />
+                  </div>
+                </div>
+
+                {/* 7. Proof Upload */}
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                    Upload Proof of Payment / Receipt
+                  </label>
+                  <label className="border border-dashed border-border-warm hover:border-brand-teal/40 rounded-lg p-4 flex flex-col items-center justify-center cursor-pointer bg-neutral-50/20 text-center transition-all">
+                    <Upload className="w-5 h-5 text-brand-teal mb-1" />
+                    <span className="font-bold text-xs text-brand-teal">
+                      Click to upload proof file
+                    </span>
+                    <span className="text-[9px] text-muted-gray mt-0.5">
+                      JPEG, PNG, PDF formats accepted
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={(e) => {
+                        if (e.target.files?.[0])
+                          setUploadedReceipt(e.target.files[0]);
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {uploadedReceipt && (
+                    <p className="text-[10px] text-brand-olive font-bold mt-1.5">
+                      Attached proof: {uploadedReceipt.name}
+                    </p>
+                  )}
+                </div>
+
+                {/* 8. Note */}
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-muted-gray block mb-1">
+                    Revenue Notes / Attribution Details
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={revNote}
+                    onChange={(e) => setRevNote(e.target.value)}
+                    placeholder="Enter additional attribution details..."
+                    className="w-full px-3 py-2 border border-border-warm rounded focus:border-brand-teal outline-none font-medium"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-4 border-t border-border-warm">
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    onClick={() => setShowLogRevenueDrawer(false)}
+                    className="py-2 px-4 rounded-lg cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    isLoading={logAccountRevenueMutation.isPending}
+                    className="bg-brand-teal hover:bg-brand-teal/95 text-white font-bold py-2 px-6 rounded-lg disabled:opacity-50 cursor-pointer"
+                  >
+                    Log Revenue Entry
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
       {/* MODAL PANELS: Log Commission & Log ROI */}
       {/* ======================================================== */}
 
@@ -1853,11 +2161,8 @@ export default function Accounts() {
                 <ClipboardList className="w-5 h-5 text-brand-teal" />
                 <div>
                   <h3 className="font-serif text-lg font-bold text-brand-teal">
-                    Accounts Audit Trail Log
+                    Accounts Audit Log
                   </h3>
-                  <p className="text-[10px] text-muted-gray">
-                    GET /api/v1/accounts/audits • Filter by Audit Entry Type
-                  </p>
                 </div>
               </div>
 

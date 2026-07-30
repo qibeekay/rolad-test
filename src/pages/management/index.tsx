@@ -35,7 +35,6 @@ import {
   Plus,
   Compass,
   Truck,
-  ChevronDown,
   Sparkles,
 } from "lucide-react";
 
@@ -135,7 +134,6 @@ export default function Management() {
     label: `${c.fullName || c.name || "Client"} (${c.clientCode || "RC-000"})`,
   }));
 
-  const [expandedApproval, setExpandedApproval] = useState<string | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRangeFilterState>({
     range: "all",
   });
@@ -336,7 +334,6 @@ export default function Management() {
         {
           onSuccess: () => {
             toast.success(`Approved Clearance Request: "${title}"`);
-            setExpandedApproval(null);
           },
           onError: (err: any) => {
             toast.error(
@@ -353,7 +350,6 @@ export default function Management() {
         {
           onSuccess: () => {
             toast.success(`Approved Logistics Allocation: "${title}"`);
-            setExpandedApproval(null);
           },
           onError: (err: any) => {
             toast.error(
@@ -372,7 +368,6 @@ export default function Management() {
             toast.success(
               `Approved Milestone Update: "${title}" (Project updated)`,
             );
-            setExpandedApproval(null);
           },
           onError: (err: any) => {
             toast.error(
@@ -386,7 +381,6 @@ export default function Management() {
     if (id.startsWith("app")) {
       actionApprovalRequest(id, "Approved", user?.name || role);
       toast.success(`Approved Customer Audit / Clearance: "${title}"`);
-      setExpandedApproval(null);
       return;
     }
     approveMutation.mutate(
@@ -394,7 +388,6 @@ export default function Management() {
       {
         onSuccess: () => {
           toast.success(`Approved: "${title}"`);
-          setExpandedApproval(null);
         },
         onError: (err: any) => {
           toast.error(err.messages?.[0] || "Failed to approve request.");
@@ -422,7 +415,6 @@ export default function Management() {
         {
           onSuccess: () => {
             toast.info(`Rejected Clearance Request: "${title}"`);
-            setExpandedApproval(null);
             setRejectionModalItem(null);
           },
           onError: (err: any) => {
@@ -440,7 +432,6 @@ export default function Management() {
         {
           onSuccess: () => {
             toast.info(`Rejected Logistics Allocation: "${title}"`);
-            setExpandedApproval(null);
             setRejectionModalItem(null);
           },
           onError: (err: any) => {
@@ -458,7 +449,6 @@ export default function Management() {
         {
           onSuccess: () => {
             toast.info(`Rejected Milestone Update: "${title}"`);
-            setExpandedApproval(null);
             setRejectionModalItem(null);
           },
           onError: (err: any) => {
@@ -473,7 +463,6 @@ export default function Management() {
     if (id.startsWith("app")) {
       actionApprovalRequest(id, "Rejected", user?.name || role);
       toast.info(`Rejected Customer Audit / Clearance: "${title}"`);
-      setExpandedApproval(null);
       setRejectionModalItem(null);
       return;
     }
@@ -482,7 +471,6 @@ export default function Management() {
       {
         onSuccess: () => {
           toast.info(`Rejected: "${title}"`);
-          setExpandedApproval(null);
           setRejectionModalItem(null);
         },
         onError: (err: any) => {
@@ -698,7 +686,7 @@ export default function Management() {
                   ]}
                   value={approvalStatusFilter}
                   onChange={(val) => setApprovalStatusFilter(val)}
-                  className="w-36 text-xs"
+                  className="w-36 text-xs mr-7"
                 />
               </div>
             </div>
@@ -723,120 +711,100 @@ export default function Management() {
                   ".
                 </div>
               ) : (
-                approvals.map((app: any) => {
-                  const isExpanded = expandedApproval === app.id;
-                  return (
-                    <div
-                      key={app.id}
-                      className="p-5 hover:bg-neutral-50/30 transition-all flex flex-col gap-3 text-left"
-                    >
-                      <div className="flex justify-between items-start gap-4">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-serif font-bold text-charcoal text-sm">
-                              {app.title}
-                            </h3>
-                            <span className="bg-neutral-100 text-charcoal border border-border-warm px-2 py-0.5 rounded font-bold text-[9px] uppercase tracking-wider">
-                              {app.itemCategory || "Governance"}
+                approvals.map((app: any) => (
+                  <div
+                    key={app.id}
+                    className="p-5 hover:bg-neutral-50/40 transition-all flex flex-col gap-3 text-left"
+                  >
+                    <div className="flex justify-between items-start gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-serif font-bold text-charcoal text-sm">
+                            {app.title}
+                          </h3>
+                          <span className="bg-neutral-100 text-charcoal border border-border-warm px-2 py-0.5 rounded font-bold text-[9px] uppercase tracking-wider">
+                            {app.itemCategory || "Governance"}
+                          </span>
+                          {app.isCustomerAudit && (
+                            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded font-extrabold text-[9px] uppercase tracking-wider inline-flex items-center gap-1">
+                              <ShieldAlert className="w-3 h-3 text-indigo-600" />
+                              Customer Audit Request
                             </span>
-                            {app.isCustomerAudit && (
-                              <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded font-extrabold text-[9px] uppercase tracking-wider inline-flex items-center gap-1">
-                                <ShieldAlert className="w-3 h-3 text-indigo-600" />
-                                Customer Audit Request
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-muted-gray font-semibold">
-                            Requested by:{" "}
-                            <span className="text-charcoal font-bold">
-                              {app.requestedBy}
-                            </span>{" "}
-                            • Client:{" "}
-                            <span className="text-brand-teal font-bold">
-                              {app.clientDisplay}
-                            </span>
-                          </p>
-                        </div>
-                        <span className="text-brand-teal font-extrabold text-xs bg-brand-teal/5 px-2.5 py-1 rounded border border-brand-teal/10 shrink-0">
-                          {app.cost}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() =>
-                            setExpandedApproval(isExpanded ? null : app.id)
-                          }
-                          className="text-[10px] font-bold text-brand-teal hover:underline flex items-center gap-0.5 cursor-pointer border-none bg-transparent"
-                        >
-                          {isExpanded ? "Collapse Details" : "Expand Details"}
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                          />
-                        </button>
-                      </div>
-
-                      {isExpanded && (
-                        <div className="bg-neutral-50 p-4 rounded-lg border border-border-warm space-y-4 animate-scale-up text-xs font-semibold leading-relaxed">
-                          <p className="text-muted-gray">{app.details}</p>
-
-                          {/* MD AI Summary Block */}
-                          {isCEO && (
-                            <div className="p-3.5 bg-brand-teal/5 border border-brand-teal/20 rounded-lg space-y-2">
-                              <div className="flex items-center gap-1.5 text-brand-teal font-serif font-bold text-xs">
-                                <span>AI Risk Assessment & Summary</span>
-                              </div>
-                              {app.aiSummary ? (
-                                <div className="text-xs text-charcoal leading-relaxed font-normal">
-                                  {renderMarkdown(app.aiSummary)}
-                                </div>
-                              ) : (
-                                <p className="text-xs text-muted-gray italic">
-                                  AI summary unavailable
-                                </p>
-                              )}
-                            </div>
                           )}
+                        </div>
+                        <p className="text-[11px] text-muted-gray font-semibold">
+                          Requested by:{" "}
+                          <span className="text-charcoal font-bold">
+                            {app.requestedBy}
+                          </span>{" "}
+                          • Client:{" "}
+                          <span className="text-brand-teal font-bold">
+                            {app.clientDisplay}
+                          </span>
+                        </p>
+                      </div>
+                      <span className="text-brand-teal font-extrabold text-xs bg-brand-teal/5 px-2.5 py-1 rounded border border-brand-teal/10 shrink-0">
+                        {app.cost}
+                      </span>
+                    </div>
 
-                          {isCEO && app.status.toLowerCase() === "pending" && (
-                            <div className="flex justify-end gap-3 pt-3 border-t border-border-warm/60">
-                              <Button
-                                variant="secondary"
-                                isLoading={
-                                  rejectMutation.isPending ||
-                                  updateClearanceStatusMutation.isPending ||
-                                  updateLogisticsStatusMutation.isPending ||
-                                  updateMilestoneStatusMutation.isPending
-                                }
-                                icon={
-                                  <X className="w-4 h-4 text-status-missed" />
-                                }
-                                onClick={() => handleReject(app)}
-                                className="bg-status-missed/5 hover:bg-status-missed/10 border-none font-bold text-xs py-1.5 px-4 rounded text-status-missed"
-                              >
-                                Reject Deviation
-                              </Button>
-                              <Button
-                                variant="primary"
-                                isLoading={
-                                  approveMutation.isPending ||
-                                  updateClearanceStatusMutation.isPending ||
-                                  updateLogisticsStatusMutation.isPending ||
-                                  updateMilestoneStatusMutation.isPending
-                                }
-                                icon={<Check className="w-4 h-4 text-white" />}
-                                onClick={() => handleApprove(app)}
-                                className="bg-brand-teal hover:bg-brand-teal/95 font-bold text-xs py-1.5 px-4 rounded text-white"
-                              >
-                                Clear Override
-                              </Button>
+                    <div className="bg-neutral-50/80 p-4 rounded-lg border border-border-warm space-y-4 text-xs font-semibold leading-relaxed">
+                      <p className="text-muted-gray">{app.details}</p>
+
+                      {/* MD AI Summary Block */}
+                      {isCEO && (
+                        <div className="p-3.5 bg-brand-teal/5 border border-brand-teal/20 rounded-lg space-y-2">
+                          <div className="flex items-center gap-1.5 text-brand-teal font-serif font-bold text-xs">
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>AI Risk Assessment & Summary</span>
+                          </div>
+                          {app.aiSummary ? (
+                            <div className="text-xs text-charcoal leading-relaxed font-normal">
+                              {renderMarkdown(app.aiSummary)}
                             </div>
+                          ) : (
+                            <p className="text-xs text-muted-gray italic">
+                              AI summary unavailable
+                            </p>
                           )}
                         </div>
                       )}
+
+                      {isCEO && app.status.toLowerCase() === "pending" && (
+                        <div className="flex justify-end gap-3 pt-3 border-t border-border-warm/60">
+                          <Button
+                            variant="secondary"
+                            isLoading={
+                              rejectMutation.isPending ||
+                              updateClearanceStatusMutation.isPending ||
+                              updateLogisticsStatusMutation.isPending ||
+                              updateMilestoneStatusMutation.isPending
+                            }
+                            icon={<X className="w-4 h-4 text-status-missed" />}
+                            onClick={() => handleReject(app)}
+                            className="bg-status-missed/5 hover:bg-status-missed/10 border-none font-bold text-xs py-1.5 px-4 rounded text-status-missed cursor-pointer"
+                          >
+                            Reject Deviation
+                          </Button>
+                          <Button
+                            variant="primary"
+                            isLoading={
+                              approveMutation.isPending ||
+                              updateClearanceStatusMutation.isPending ||
+                              updateLogisticsStatusMutation.isPending ||
+                              updateMilestoneStatusMutation.isPending
+                            }
+                            icon={<Check className="w-4 h-4 text-white" />}
+                            onClick={() => handleApprove(app)}
+                            className="bg-brand-teal hover:bg-brand-teal/95 font-bold text-xs py-1.5 px-4 rounded text-white cursor-pointer"
+                          >
+                            Clear Override
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                  );
-                })
+                  </div>
+                ))
               )}
             </div>
           </div>
